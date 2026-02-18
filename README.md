@@ -6,5 +6,5 @@ Gotham City Police Department
 | Name | Student ID |
 |------|------------|
 | [Fatemeh Shafiei] | [402110887] |
-| [Bahar Barqbani] | [402111034] |
+| [Bahar Barghbani] | [402111034] |
 | [Hosein Khansari] | [401105883] |
