@@ -7,7 +7,9 @@ main (stable and ready for delivery)
 
 ├── feature/feature-name
 
-└── hotfix/hotfix-name
+├── bug/bug-name
+
+└── refactor/refactor-name
 ```
 
 ### Rules
@@ -16,7 +18,9 @@ main (stable and ready for delivery)
 
 - feature/* : For new features. Created from main.
 
-- hotfix/* : For urgent bug fixes. Created from main.
+- bug/* : For bug fixes. Created from main.
+
+- refactor/* : For code restructuring without changing functionality. Created from main.
 
 - Each branch should ideally be handled by one person.
 
@@ -37,7 +41,7 @@ main (stable and ready for delivery)
 ### Format
 
 ```
-<short description>: <type>
+<type> : <short description>
 ```
   
 ### Commit Types
