@@ -19,7 +19,9 @@ env = environ.Env(
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
+# Project root is two levels up from BASE_DIR (from backend/police_department to project root)
+PROJECT_ROOT = BASE_DIR.parent.parent
+environ.Env.read_env(os.path.join(PROJECT_ROOT, '.env'))
 
 
 # Quick-start development settings - unsuitable for production
