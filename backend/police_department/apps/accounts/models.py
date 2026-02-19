@@ -3,6 +3,7 @@ from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseU
 from django.utils import timezone
 
 
+
 class Role(models.Model):
 
     name = models.CharField(max_length=64, unique=True)
