@@ -8,13 +8,13 @@ class Role(models.Model):
     name = models.CharField(max_length=64, unique=True)
     description = models.TextField(blank=True, default="")
 
-    group = models.OneToOneField(
-        Group,
-        on_delete=models.PROTECT,
-        related_name="role",
-        null=True,
-        blank=True,
-    )
+    # group = models.OneToOneField(
+    #     Group,
+    #     on_delete=models.PROTECT,
+    #     related_name="role",
+    #     null=True,
+    #     blank=True,
+    # )
 
     is_active = models.BooleanField(default=True)
     is_exclusive = models.BooleanField(default=False)
