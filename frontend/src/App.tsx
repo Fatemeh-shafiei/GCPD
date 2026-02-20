@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router";
+import HomePage from "./pages/home";
 import LoginPage from "./pages/login";
 import SignupPage from "./pages/signup";
 import { Navigate } from "react-router";
@@ -11,6 +12,7 @@ function App() {
     <AntProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<HomePage />} />
           {isAuthed ? (
             <Route path="/dashboard" element={<div>Dashboard</div>} />
           ) : (
