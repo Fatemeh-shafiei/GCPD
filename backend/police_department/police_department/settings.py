@@ -137,9 +137,8 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Police Department API',
-    'DESCRIPTION': 'Police Department API',
+    'DESCRIPTION': 'API documentation for Police Department project',
     'VERSION': '1.0.0',
-    'SERVE_INCLUDE_SCHEMA': False,
 }
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
