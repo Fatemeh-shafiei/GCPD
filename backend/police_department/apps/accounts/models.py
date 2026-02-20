@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager, Group
 from django.utils import timezone
+from django.core.validators import RegexValidator
 
 
 
@@ -57,14 +58,24 @@ class UserManager(BaseUserManager):
         return self.create_user(username=username, email=email, password=password, **extra_fields)
 
 
+phone_validator = RegexValidator(
+    regex=r'^\d{10,15}$',
+    message="شماره تماس باید بین ۱۰ تا ۱۵ رقم عددی باشد."
+)
+
+national_id_validator = RegexValidator(
+    regex=r'^\d{10}$',
+    message="کد ملی باید دقیقاً ۱۰ رقم عددی باشد."
+)
+
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.BigAutoField(primary_key=True)
 
     username = models.CharField(max_length=64, unique=True)
     email = models.EmailField(unique=True)
 
-    phone = models.CharField(max_length=32, unique=True)
-    national_id = models.CharField(max_length=32, unique=True)
+    phone = models.CharField(max_length=15, unique=True, validators=[phone_validator])
+    national_id = models.CharField(max_length=10, unique=True, validators=[national_id_validator])
 
     first_name = models.CharField(max_length=64, blank=True, default="")
     last_name = models.CharField(max_length=64, blank=True, default="")
