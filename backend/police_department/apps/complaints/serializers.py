@@ -1,33 +1,63 @@
+# complaints/serializers.py
 from rest_framework import serializers
+from django.utils import timezone
 from .models import Complaint
 from apps.accounts.models import User
-
+from django.db import transaction
 
 class ComplaintSerializer(serializers.ModelSerializer):
+    # accept a list of national_ids to look up complainants
+    complainant_national_ids = serializers.ListField(
+        child=serializers.CharField(),
+        write_only=True,
+        required=False,
+        default=list,
+    )
+
     class Meta:
         model = Complaint
-        fields = ["complainant_national_id", "text", "location", "occurred_at"]
-    
+        fields = [
+            "id", "submitter", "text", "location",
+            "occurred_at", "complainant_national_ids",
+            "status", "created_at",
+        ]
+        read_only_fields = ["id", "status", "created_at"]
+
+    def validate_occurred_at(self, value):
+        if value > timezone.now():
+            raise serializers.ValidationError("occurred_at cannot be in the future.")
+        return value
+
+    def validate_text(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Complaint description cannot be empty.")
+        return value
+
     def validate_complainant_national_ids(self, ids):
-        # optional: ensure uniqueness + format
         ids = [x.strip() for x in ids]
         if len(set(ids)) != len(ids):
-            raise serializers.ValidationError("Duplicate national_id in list.")
+            raise serializers.ValidationError("Duplicate national IDs in list.")
         if any(len(x) != 10 or not x.isdigit() for x in ids):
-            raise serializers.ValidationError("Each national_id must be exactly 10 digits.")
+            raise serializers.ValidationError("Each national ID must be exactly 10 digits.")
         return ids
-    
+    @transaction.atomic
     def create(self, validated_data):
-        complainant_ids = validated_data.pop("complainants")
+        national_ids = validated_data.pop("complainant_national_ids", [])
 
-        users = list(User.objects.filter(national_id__in=complainant_ids))
-        found = {u.national_id for u in users}
-        missing = [nid for nid in complainant_ids if nid not in found]
-        if missing:
-            raise serializers.ValidationError(
-                {"complainants": f"Unknown national_id(s): {missing}"}
-            )
+        request = self.context.get("request")
+        if request is None or request.user.is_anonymous:
+            raise serializers.ValidationError("Authentication required.")
 
-        complaint = Complaint.objects.create(**validated_data)
-        complaint.complainants.set(users)
+        complaint = Complaint.objects.create(submitter=request.user, **validated_data)
+
+        if national_ids:
+            users = list(User.objects.filter(national_id__in=national_ids))
+            found = {u.national_id for u in users}
+            missing = [nid for nid in national_ids if nid not in found]
+            if missing:
+                raise serializers.ValidationError(
+                    {"complainant_national_ids": f"Unknown national IDs: {missing}"}
+                )
+            complaint.complainants.set(users)
+
         return complaint
