@@ -3,6 +3,7 @@ from .models import User, Role
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 import re
+from django.db import transaction
 
 User = get_user_model()
 
@@ -13,50 +14,37 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id",
-            "username",
-            "email",
-            "phone",
-            "national_id",
-            "first_name",
-            "last_name",
-            "main_role",
-            "password",
-            "is_active",
-            "is_staff",
-            "created_at",
-            "updated_at",
+            "id", "username", "email", "phone", "national_id",
+            "first_name", "last_name", "main_role",
+            "password", "is_active", "is_staff",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at", "main_role", "is_active", "is_staff"]
 
+    @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop("password")
-        user = User.objects.create(**validated_data)
+
+        # 1) pick a default role (MUST exist in DB)
+        default_role = Role.objects.filter(name="Citizen").first()
+        if not default_role:
+            raise serializers.ValidationError("Default role 'Citizen' is not configured.")
+        # 2) create user with that role
+        user = User.objects.create(main_role=default_role, **validated_data)
+
         validate_password(password, user=user)
         user.set_password(password)
         user.save()
+
+        # 3) (optional but important for permissions) sync django group membership
+        # if default_role has a linked Group:
+        if getattr(default_role, "group", None):
+            user.groups.set([default_role.group])
+        else:
+            user.groups.clear()
+
         return user
-
-        # if user.main_role and user.main_role.group:
-        #     user.groups.set([user.main_role.group])
-        # return user
-
-    def update(self, instance, validated_data):
-        password = validated_data.pop("password", None)
-
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-
-        if password:
-            instance.set_password(password)
-
-        instance.save()
-
-        # # 🔐 Sync Role → Group
-        # if instance.main_role and instance.main_role.group:
-        #     instance.groups.set([instance.main_role.group])
-
-        return instance
+    
     def validate_phone(self, value):
         if not re.match(r'^\d{10,15}$', value):
             raise serializers.ValidationError("شماره تماس باید بین ۱۰ تا ۱۵ رقم عددی باشد.")
