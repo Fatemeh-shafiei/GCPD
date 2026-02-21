@@ -213,9 +213,10 @@
 | id         | PK    | Unique identifier |
 | name       | string| Role name |
 | group_id   | OneToOne → Django Group | Permission group association |
-| is_active   | boolean  | -     | true         |
-| created_at  | datetime | -     | auto_now_add |
-| updated_at  | datetime | -     | auto_now     |
+| is_active   | boolean  | -     |
+| created_at  | datetime | -     |
+| updated_at  | datetime | -     |
+| is_exclusive | bool | - |
 
 **Notes:**
 - Maps roles to Django Groups for permission management.
