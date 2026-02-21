@@ -1,5 +1,153 @@
 # Database Models Documentation
 
+## Apps and Models
+
+| App | Models |
+|-----|--------|
+| **accounts** | User, Role |
+| **complaints** | Complaint |
+| **cases** | Case (abstract), ComplaintCase, CrimeSceneCase, Suspect |
+| **evidence** | Evidence (abstract), Testimony, Biological, Vehicle, Identification, OtherEvidence |
+| **detective_board** | DetectiveBoard, BoardItem, BoardConnection |
+| **interrogations** | Interrogation |
+| **trials** | Trial, Defendant, Verdict |
+| **rewards** | Report, Reward |
+| **payments** | Payment |
+| **core** | (constants, utils, permissions) |
+
+## Model Relationships
+
+### User Relationships
+- **Many-to-One** to `Role`: Each user has one main role
+- **One-to-Many** to `Complaint` (as complainant): Each user can file multiple complaints
+- **One-to-Many** to `Complaint` (as assigned_cadet): Each cadet can review multiple complaints
+- **One-to-Many** to `Complaint` (as assigned_officer): Each officer can review multiple complaints
+- **One-to-Many** to `ComplaintCase` (as complainant): Each user can be complainant in multiple cases
+- **One-to-Many** to `ComplaintCase` (as assigned_cadet): Each cadet can handle multiple cases
+- **One-to-Many** to `ComplaintCase` (as assigned_officer): Each officer can handle multiple cases
+- **One-to-Many** to `CrimeSceneCase` (as reporting_officer): Each officer can report multiple crime scenes
+- **One-to-Many** to `Evidence` (as recorded_by): Each user can record multiple evidence
+- **One-to-Many** to `Evidence` (as verified_by): Each user can verify multiple evidence
+- **One-to-Many** to `Testimony` (as witness): Each user can give multiple testimonies
+- **One-to-Many** to `Biological` (as database_match): Each user can be matched in multiple biological evidence
+- **One-to-Many** to `Identification` (as owner): Each user can own multiple ID documents
+- **One-to-Many** to `DetectiveBoard` (as detective): Each detective can have multiple boards
+- **One-to-Many** to `Interrogation` (as suspect): Each user can be interrogated multiple times
+- **One-to-Many** to `Interrogation` (as interrogator): Each officer can conduct multiple interrogations
+- **One-to-Many** to `Trial` (as judge): Each judge can preside over multiple trials
+- **One-to-Many** to `Report` (as informant): Each user can submit multiple reports
+- **One-to-Many** to `Report` (as reviewer): Each officer can review multiple reports
+- **One-to-Many** to `Suspect`: Each user can be a suspect in multiple cases
+
+### Role Relationships
+- **One-to-Many** to `User`: Each role can be assigned to multiple users
+- **One-to-One** to Django `Group`: Each role maps to a Group for permission management
+
+### Complaint Relationships
+- **Many-to-Many** to `User` (complainant): Each complaint can have multiple complainants
+- **Many-to-One** to `User` (assigned_cadet): Each complaint is reviewed by one cadet
+- **Many-to-One** to `User` (assigned_officer): Each complaint is reviewed by one officer
+- **One-to-One** to `ComplaintCase`: Each approved complaint creates one complaint case
+
+### Case (Abstract) Relationships
+- **Many-to-Many** to `User` (complainant): Each case can have multiple complainants
+- **Many-to-One** to `User` (detective): Each case has one detective assigned
+- **Many-to-One** to `User` (sergeant): Each case has one sergeant assigned
+- **Many-to-One** to `User` (captain): Each case has one captain assigned
+- **One-to-Many** to `Evidence`: Each case can have multiple evidence
+- **One-to-One** to `DetectiveBoard`: Each case has one detective board
+- **One-to-Many** to `Suspect`: Each case can have multiple suspects
+- **One-to-Many** to `Interrogation`: Each case can have multiple interrogations
+- **One-to-One** to `Trial`: Each case has one trial
+
+### ComplaintCase Relationships (inherits from Case)
+- **One-to-One** to `Complaint`: Each complaint case links to one original complaint
+- **One-to-Many** to `Interrogation`: Each case can have multiple interrogations
+- **One-to-One** to `Trial`: Each case has one trial
+
+### CrimeSceneCase Relationships (inherits from Case)
+- **Many-to-One** to `User` (reporting_officer): Each crime scene case has one reporting officer
+- **One-to-Many** to `Interrogation`: Each case can have multiple interrogations
+- **One-to-One** to `Trial`: Each case has one trial
+
+### Evidence (Abstract) Relationships
+- **Many-to-One** to `Case`: Each evidence belongs to one case
+- **Many-to-One** to `User` (recorded_by): Each evidence is recorded by one user
+- **One-to-One** to specific evidence type table
+
+### Testimony Relationships (inherits from Evidence)
+- **One-to-One** to `Evidence`
+- **Many-to-One** to `User` (witness): Each testimony has one witness
+
+### Biological Relationships (inherits from Evidence)
+- **One-to-One** to `Evidence`
+- **Many-to-One** to `User` (database_match): Each biological evidence can match one user
+- **Many-to-One** to `User` (coroner): Each biological evidence is verified by one coroner
+
+### Vehicle Relationships (inherits from Evidence)
+- **One-to-One** to `Evidence`
+
+### Identification Relationships (inherits from Evidence)
+- **One-to-One** to `Evidence`
+- **Many-to-One** to `User` (owner): Each ID document belongs to one user
+
+### OtherEvidence Relationships (inherits from Evidence)
+- **One-to-One** to `Evidence`
+
+### DetectiveBoard Relationships
+- **One-to-One** to `Case`: Each board belongs to one case
+- **One-to-Many** to `BoardItem`: Each board can have multiple items
+
+### BoardItem Relationships
+- **Many-to-One** to `DetectiveBoard`: Each item belongs to one board
+- **Many-to-One** to `Evidence` (optional): Each item can represent one evidence
+- **One-to-Many** to `BoardConnection` (as source): Each item can have multiple outgoing connections
+- **One-to-Many** to `BoardConnection` (as target): Each item can have multiple incoming connections
+
+### BoardConnection Relationships
+- **Many-to-One** to `BoardItem` (from_item): Each connection has a source item
+- **Many-to-One** to `BoardItem` (to_item): Each connection has a target item
+
+### Suspect Relationships
+- **Many-to-One** to `Case`: Each suspect belongs to one case
+- **Many-to-One** to `User`: Each suspect is one user
+- **One-to-Many** to `Interrogation`: Each suspect can have multiple interrogations
+- **One-to-Many** to `Defendant`: Each suspect can be defendant in multiple trials
+
+### Interrogation Relationships
+- **Many-to-One** to `Case`: Each interrogation belongs to one case
+- **Many-to-One** to `Suspect`: Each interrogation involves one suspect
+- **Many-to-One** to `User` (interrogator): Each interrogation has interrogators (sergeant/detective)
+
+### Trial Relationships
+- **One-to-One** to `Case`: Each trial belongs to one case
+- **Many-to-One** to `User` (judge): Each trial has one judge
+- **One-to-Many** to `Defendant`: Each trial can have multiple defendants
+
+### Defendant Relationships
+- **Many-to-One** to `Trial`: Each defendant belongs to one trial
+- **Many-to-One** to `Suspect`: Each defendant is one suspect
+- **One-to-One** to `Verdict`: Each defendant has one verdict
+
+### Verdict Relationships
+- **One-to-One** to `Defendant`: Each verdict belongs to one defendant
+
+### Report Relationships
+- **Many-to-One** to `User` (informant): Each report has one informant
+- **Many-to-One** to `User` (reviewer): Each report is reviewed by one officer
+- **Many-to-One** to `Suspect` (optional): Each report can be about one suspect
+- **Many-to-One** to `Case` (optional): Each report can be about one case
+- **One-to-One** to `Reward`: Each approved report generates one reward
+
+### Reward Relationships
+- **One-to-One** to `Report`: Each reward comes from one report
+- **One-to-One** to `Payment`: Each reward has one payment
+
+### Payment Relationships
+- **One-to-One** to `Reward` (if payment_type='reward')
+- **One-to-One** to other models (bail, fine) via polymorphic relationship
+
+
 ## Models
 
 ### User
