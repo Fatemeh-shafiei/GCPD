@@ -109,6 +109,11 @@ DATABASES = {
     }
 }
 
+# Allow login with username, email, phone, or national_id
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",  # Add this for admin login
+    "apps.accounts.backends.FlexibleAuthBackend"
+]
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
