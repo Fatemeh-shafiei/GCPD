@@ -36,7 +36,21 @@ class Complaint(models.Model):
         Status.CLOSED: set(),
     }
 
-    complainants = models.ManyToManyField(
+    class Meta: 
+        permissions = [
+            ("complaints.review_complaint", "Can review complaints"),
+            ("complaints.edit_complaint", "Can edit complaints"),
+            ("complaints.submit_complaint", "Can submit complaints"),
+
+        ]
+    
+    submitter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="complaints_submitted",
+    )
+    
+    complainants_nationalids = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         related_name="complaints_as_complainant",
         blank=True,
