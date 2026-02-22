@@ -119,6 +119,68 @@ class ComplaintFlowTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'pending')
 
+    def test_list_user_complaints(self):
+        """Test users can list only their own complaints."""
+        # Create multiple complaints
+        self._create_complaint()
+        self._create_complaint()
+
+        url = reverse('complaint-create')
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        # All complaints should belong to the user
+        for complaint in response.data:
+            self.assertEqual(complaint['submitter'], self.complainant.username)
+
+    def test_list_complaints_ordered_by_newest(self):
+        """Test complaints are ordered by created_at descending."""
+        self._create_complaint()
+        import time
+        time.sleep(0.1)  # Small delay to ensure different timestamps
+        self._create_complaint()
+
+        url = reverse('complaint-create')
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        # First should be newer than second
+        self.assertGreater(
+            response.data[0]['created_at'],
+            response.data[1]['created_at']
+        )
+
+    def test_user_cannot_see_others_complaints(self):
+        """Test users cannot see other users' complaints."""
+        # Create another user
+        other_user = User.objects.create_user(
+            username="other_user",
+            password="testpass",
+            email="other@example.com",
+            phone="09123330000",
+            national_id="0000000001",
+        )
+        other_user.groups.add(self.complainant_group)
+        other_user.save()
+
+        # Create complaint as other user
+        self.client.force_authenticate(user=other_user)
+        url = reverse('complaint-create')
+        self.client.post(url, {
+            "text": "Other user's complaint.",
+            "location": "Test Location",
+            "occurred_at": timezone.now().isoformat(),
+        }, format='json')
+
+        # Switch back to original user and list
+        self.client.force_authenticate(user=self.complainant)
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 0)  # Should not see other user's complaint
+
     def test_cadet_review_approve_success(self):
         """Test cadet can approve a complaint."""
         # Create complaint
