@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'apps.accounts',
     'apps.complaints',
+    'apps.evidence',
 ]
 SPECTACULAR_SETTINGS = {
     "TITLE": "Achareh API",
