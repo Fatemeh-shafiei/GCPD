@@ -56,7 +56,7 @@ class BaseCase(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='cases_as_detective',
+        related_name='%(class)s_as_detective',
     )
 
     sergeant = models.ForeignKey(
@@ -64,7 +64,7 @@ class BaseCase(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='cases_as_sergeant',
+        related_name='%(class)s_as_sergeant',
     ) 
     
     captain = models.ForeignKey(
@@ -72,12 +72,12 @@ class BaseCase(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='cases_as_captain',
+        related_name='%(class)s_as_captain',
     )
 
     complainants = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
-        related_name='cases_as_complainant',
+        related_name='%(class)s_as_complainant',
         blank=True,
     )
 
@@ -204,6 +204,11 @@ class ComplaintCase(BaseCase):
     def __str__(self):
         return f"Complaint Case #{self.id}: {self.title}"  
     
+    def save(self, *args, **kwargs):
+        if not self.case_type:
+            self.case_type = self.CaseType.COMPLAINT
+        super().save(*args, **kwargs)
+
     @classmethod
     def create_from_complaint(cls, complaint):
 
@@ -219,7 +224,6 @@ class ComplaintCase(BaseCase):
             description=complaint.text,
             location=complaint.location,
             occurred_at=complaint.occurred_at,
-            case_type=cls.CaseType.COMPLAINT,
         )
         
         case.save()
@@ -245,12 +249,17 @@ class CrimeSceneCase(BaseCase):
         blank=True,
     )
     
+    def save(self, *args, **kwargs):
+        if not self.case_type:
+            self.case_type = self.CaseType.CRIME_SCENE
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Crime Scene Case #{self.id}: {self.title}"
     
     class Meta:
-        abstract = True
+        verbose_name = "Crime Scene Case"
+        verbose_name_plural = "Crime Scene Cases"
         permissions = [
                 ("approve_crime_scene", "Can approve crime scene case"), 
         ]
