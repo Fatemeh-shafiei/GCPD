@@ -1,0 +1,9 @@
+@import "tailwindcss" important;
+
+@theme inline {
+  --color-success: var(--ant-color-success);
+  --color-warning: var(--ant-color-warning);
+  --color-error: var(--ant-color-error);
+  --color-info: var(--ant-color-info);
+  --color-primary: var(--ant-color-primary);
+}
