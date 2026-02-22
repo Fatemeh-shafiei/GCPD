@@ -22,14 +22,56 @@ class BaseCase(models.Model):
         related_name='cases_as_detective',
     )
 
-    def assign_detective(self, user):
-        if not user.has_perm('cases.can_be_detective'):
-            raise ValidationError(
-                f"User {user.username} does not have permission to be detective"
-            )
+    sergeant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cases_as_sergeant',
+    ) 
+    
+    captain = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cases_as_captain',
+    )
+
+    # resolved_at = models.DateTimeField(null=True, blank=True)
+    # complainants = models.ManyToManyField(User, related_name='cases_as_complainant')
+
+    def assign_detective(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assiged 
+            raise ValidationError("Only the case captain can assign a detective")
         
+        if not user.has_perm('cases.can_be_detective'):
+            raise ValidationError(f"User {user.username} is not qualified to be a detective")
+
         self.detective = user
         self.save(update_fields=['detective', 'updated_at'])
+        return self
+    
+    def assign_sergeant(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assiged 
+            raise ValidationError("Only the case captain can assign a sergeant")
+        
+        if not user.has_perm('cases.can_be_sergeant'):
+            raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
+        
+        self.sergeant = user
+        self.save(update_fields=['sergeant', 'updated_at'])
+        return self
+    
+    def assign_captain(self, user, assigned_by):        
+        if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
+            raise ValidationError("You don't have permission to assign a captain")
+        
+        if not user.has_perm('cases.can_be_captain'):
+            raise ValidationError(f"User {user.username} is not qualified to be a captain")
+        
+        self.captain = user
+        self.save(update_fields=['captain', 'updated_at'])
         return self
     
     def is_detective_valid(self):
@@ -37,40 +79,24 @@ class BaseCase(models.Model):
             return self.detective.has_perm('cases.can_be_detective')
         return False
     
-    sergeant = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='cases_as_sergeant',
-    )
-
-    def assign_sergeant(self, user):
-        if not user.has_perm('cases.can_be_sergeant'):
-            raise ValidationError(
-                f"User {user.username} does not have permission to be sergeant"
-            )
-        self.sergeant = user
-        self.save(update_fields=['sergeant', 'updated_at'])
-        return self
-
     def is_sergeant_valid(self):
         if self.sergeant:
             return self.sergeant.has_perm('cases.can_be_sergeant')
-        return False    
+        return False
     
-    # captain = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
-    # resolved_at = models.DateTimeField(null=True, blank=True)
-    # complainants = models.ManyToManyField(User, related_name='cases_as_complainant')
+    def is_captain_valid(self):
+        if self.captain:
+            return self.captain.has_perm('cases.can_be_captain')
+        return False
     
     class Meta:
         abstract = True
         permissions = [
-            ("can_be_sergeant", "Can be assigned as sergeant to a case"),
             ("can_be_detective", "Can be assigned as detective to a case"),
+            ("can_be_sergeant", "Can be assigned as sergeant to a case"),
+            ("can_be_captain", "Can be assigned as captain to a case"),
             ("assign_detective", "Can assign detective to case"),
-            ("approve_warrant", "Can approve warrant"),
-            ("close_case", "Can close case"),
-            ("view_all_cases", "Can view all cases"),
-            ("approve_for_court", "Can approve case for court"),
+            ("assign_sergeant", "Can assign sergeant to case"),
+            ("assign_captain", "Can assign captain to case"),
+            # ("assign_any_role", "Can assign any role to case"),
         ]
