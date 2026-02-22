@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'apps.accounts',
     'apps.complaints',
     'apps.evidence',
+    'apps.cases',
 ]
 SPECTACULAR_SETTINGS = {
     "TITLE": "Achareh API",
