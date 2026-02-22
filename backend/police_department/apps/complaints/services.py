@@ -9,7 +9,7 @@ def submit_complaint(complaint: Complaint, submitted_by) -> Complaint:
     if complaint.submitter != submitted_by:
         raise PermissionDenied("Only the submitter can submit this complaint.")
     
-    if complaint.review_count >= 3:
+    if complaint.rejection_count >= 3:
         complaint.transition_to(Complaint.Status.CLOSED)
         return complaint
 
@@ -51,10 +51,10 @@ def complainant_resubmit(complaint: Complaint, submitted_by) -> Complaint:
     if complaint.submitter != submitted_by:
         raise PermissionDenied("Only the original submitter can resubmit.")
 
-    complaint.review_count += 1
-    complaint.save(update_fields=["review_count", "updated_at"])
+    complaint.rejection_count += 1
+    complaint.save(update_fields=["rejection_count", "updated_at"])
 
-    if complaint.review_count >= 3:
+    if complaint.rejection_count >= 3:
         complaint.transition_to(Complaint.Status.CLOSED)
         return complaint
 

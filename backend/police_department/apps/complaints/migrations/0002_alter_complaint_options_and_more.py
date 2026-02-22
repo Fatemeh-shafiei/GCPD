@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AlterModelOptions(
             name='complaint',
-            options={'permissions': [('review_complaint', 'Can review complaints'), ('edit_complaint', 'Can edit complaints'), ('submit_complaint', 'Can submit complaints'), ('assign_cadet', 'Can assign cadet to complaint'), ('assign_officer', 'Can assign officer to complaint')]},
+            options={'permissions': [('review_complaint', 'Can review complaints'), ('edit_complaint', 'Can edit complaints'), ('submit_complaint', 'Can submit complaints')]},
         ),
         migrations.RemoveField(
             model_name='complaint',
