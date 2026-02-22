@@ -17,18 +17,21 @@ class ComplaintSerializer(serializers.ModelSerializer):
     # Nested fields for assigned users (read-only)
     assigned_cadet = serializers.StringRelatedField(read_only=True)
     assigned_officer = serializers.StringRelatedField(read_only=True)
+    # List of complainants (read-only)
+    complainants = serializers.StringRelatedField(many=True, read_only=True)
 
     class Meta:
         model = Complaint
         fields = [
             "id", "submitter", "text", "location",
-            "occurred_at", "complainant_national_ids",
+            "occurred_at", "complainant_national_ids", "complainants",
             "status", "rejection_count", "assigned_cadet", "assigned_officer",
             "rejection_notes", "created_at",
         ]
         read_only_fields = [
             "id", "submitter", "status", "rejection_count",
-            "assigned_cadet", "assigned_officer", "rejection_notes", "created_at",
+            "assigned_cadet", "assigned_officer", "rejection_notes", 
+            "created_at", "complainants",
         ]
 
     def validate_occurred_at(self, value):

@@ -1,4 +1,4 @@
-from rest_framework.generics import CreateAPIView, RetrieveUpdateAPIView, get_object_or_404
+from rest_framework.generics import CreateAPIView, RetrieveUpdateAPIView, get_object_or_404, ListAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
@@ -37,15 +37,22 @@ def _get_random_officer():
     return None
 
 
-class ComplaintCreateView(CreateAPIView):
+class ComplaintCreateListView(CreateAPIView, ListAPIView):
     """
-    Create a new complaint.
-    The submitter is automatically set from the authenticated user.
-    A random cadet and officer are assigned automatically.
+    List complaints or create a new complaint.
+    GET: List complaints where authenticated user is submitter or a complainant
+    POST: Create a new complaint (submitter is set from authenticated user)
+    A random cadet and officer are assigned automatically on creation.
     """
-    queryset = Complaint.objects.all()
     serializer_class = ComplaintSerializer
     permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.submit_complaint")]
+
+    def get_queryset(self):
+        user = self.request.user
+        # Return complaints where user is either submitter or a complainant
+        return Complaint.objects.filter(
+            Q(submitter=user) | Q(complainants=user)
+        ).distinct().order_by('-created_at')
 
     def perform_create(self, serializer):
         # Assign random cadet and officer

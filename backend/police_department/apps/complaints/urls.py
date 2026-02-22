@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import (
-    ComplaintCreateView,
+    ComplaintCreateListView,
     ComplaintDetailView,
     ComplaintCadetReviewView,
     ComplaintOfficerReviewView,
@@ -9,7 +9,7 @@ from .views import (
 
 urlpatterns = [
     # Create new complaint
-    path("", ComplaintCreateView.as_view(), name="complaint-create"),
+    path("", ComplaintCreateListView.as_view(), name="complaint-create"),
 
     # Complaint detail (retrieve/update)
     path("<int:pk>/", ComplaintDetailView.as_view(), name="complaint-detail"),
