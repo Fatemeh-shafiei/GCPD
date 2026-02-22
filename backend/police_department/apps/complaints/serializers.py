@@ -21,7 +21,7 @@ class ComplaintSerializer(serializers.ModelSerializer):
             "occurred_at", "complainant_national_ids",
             "status", "created_at",
         ]
-        read_only_fields = ["id", "status", "created_at"]
+        read_only_fields = ["id", "submitter", "status", "created_at"]
 
     def validate_occurred_at(self, value):
         if value > timezone.now():
@@ -40,6 +40,7 @@ class ComplaintSerializer(serializers.ModelSerializer):
         if any(len(x) != 10 or not x.isdigit() for x in ids):
             raise serializers.ValidationError("Each national ID must be exactly 10 digits.")
         return ids
+
     @transaction.atomic
     def create(self, validated_data):
         national_ids = validated_data.pop("complainant_national_ids", [])
@@ -48,6 +49,7 @@ class ComplaintSerializer(serializers.ModelSerializer):
         if request is None or request.user.is_anonymous:
             raise serializers.ValidationError("Authentication required.")
 
+        # submitter is automatically set from request.user
         complaint = Complaint.objects.create(submitter=request.user, **validated_data)
 
         if national_ids:

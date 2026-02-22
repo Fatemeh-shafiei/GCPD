@@ -120,8 +120,6 @@ AUTHENTICATION_BACKENDS = [
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 AUTH_USER_MODEL = "accounts.User"
 
-# Allow login with username, email, phone, or national_id
-AUTHENTICATION_BACKENDS = ["apps.accounts.backends.FlexibleAuthBackend"]
 
 AUTH_PASSWORD_VALIDATORS = [
     {
