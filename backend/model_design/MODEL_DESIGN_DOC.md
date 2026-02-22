@@ -138,9 +138,8 @@
 | under_captain_review      | Captain assigns sergeant and detective                               | investigation_by_detective                                   |
 | investigation_by_detective| Detective investigates case, gathers evidence                        | suspect_assigned                                            |
 | suspect_assigned          | Detective assigns suspect(s) to sergeant                             | investigation_by_detective (if rejected), interrogation_started (if approved) |
-| interrogation_started     | Interrogations conducted by sergeant/detective                       | captain_review                                              |
-| captain_review            | Captain reviews investigation and interrogations                     | police_chief_review (if critical crime), pre_trial_preparation (if not critical) |
-| police_chief_review       | Chief reviews critical cases                                         | pre_trial_preparation                                       |
+| interrogation_started     | Interrogations conducted by sergeant/detective                       | review                                              |
+| review            | Captain and chief reviews investigation and interrogations                     | pre_trial_preparation|
 | pre_trial_preparation     | Case is prepared for trial                                           | trial_held                                                 |
 | trial_held                | Trial is conducted                                                   | closed                                                     |
 | closed                    | Case is fully closed                                                 | -                                                           |
