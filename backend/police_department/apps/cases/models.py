@@ -37,7 +37,28 @@ class BaseCase(models.Model):
             return self.detective.has_perm('cases.can_be_detective')
         return False
     
-    # sergeant = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    sergeant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cases_as_sergeant',
+    )
+
+    def assign_sergeant(self, user):
+        if not user.has_perm('cases.can_be_sergeant'):
+            raise ValidationError(
+                f"User {user.username} does not have permission to be sergeant"
+            )
+        self.sergeant = user
+        self.save(update_fields=['sergeant', 'updated_at'])
+        return self
+
+    def is_sergeant_valid(self):
+        if self.sergeant:
+            return self.sergeant.has_perm('cases.can_be_sergeant')
+        return False    
+    
     # captain = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     # resolved_at = models.DateTimeField(null=True, blank=True)
     # complainants = models.ManyToManyField(User, related_name='cases_as_complainant')
@@ -45,6 +66,7 @@ class BaseCase(models.Model):
     class Meta:
         abstract = True
         permissions = [
+            ("can_be_sergeant", "Can be assigned as sergeant to a case"),
             ("can_be_detective", "Can be assigned as detective to a case"),
             ("assign_detective", "Can assign detective to case"),
             ("approve_warrant", "Can approve warrant"),
