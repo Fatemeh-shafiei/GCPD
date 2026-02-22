@@ -230,3 +230,27 @@ class ComplaintCase(BaseCase):
             case.complainants.add(complainant)   
 
         return case
+
+
+class CrimeSceneCase(BaseCase):
+    
+    reporting_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='reported_crime_scenes',
+    )
+    
+    witnesses = models.JSONField(
+        default=list,
+        blank=True,
+    )
+    
+
+    def __str__(self):
+        return f"Crime Scene Case #{self.id}: {self.title}"
+    
+    class Meta:
+        abstract = True
+        permissions = [
+                ("approve_crime_scene", "Can approve crime scene case"), 
+        ]
