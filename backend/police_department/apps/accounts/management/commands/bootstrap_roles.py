@@ -46,6 +46,41 @@ RBAC = {
             # "cases.view_case",
         ],
     },
+    "Police Officer": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Patrol Officer": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Cadet": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Detective": {
+        "perms": [
+            # "cases.propose_suspects",
+        ],
+    },
+    "Sergeant": {
+        "perms": [
+            # "cases.approve_suspects",
+        ],
+    },
+    "Judge": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Chief": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
     "Captain": {
         "perms": [
             # "cases.view_case",
