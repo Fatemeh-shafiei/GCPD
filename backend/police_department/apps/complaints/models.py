@@ -155,5 +155,19 @@ class Complaint(models.Model):
         """Check if complaint has been discarded due to max rejections."""
         return self.status == self.Status.DISCARDED or self.rejection_count >= self.MAX_REJECTION_COUNT
 
+    def clean(self):
+        """Ensure assigned cadet and officer are never the submitter or a complainant."""
+        super().clean()
+        complainant_ids = set(self.complainants.values_list("id", flat=True))
+        forbidden = complainant_ids | {self.submitter_id} if self.submitter_id else complainant_ids
+        if self.assigned_cadet_id and self.assigned_cadet_id in forbidden:
+            raise ValidationError(
+                {"assigned_cadet": "Assigned cadet cannot be the submitter or a complainant."}
+            )
+        if self.assigned_officer_id and self.assigned_officer_id in forbidden:
+            raise ValidationError(
+                {"assigned_officer": "Assigned officer cannot be the submitter or a complainant."}
+            )
+
     def __str__(self):
         return f"Complaint #{self.pk} [{self.status}] (rejections: {self.rejection_count})"
