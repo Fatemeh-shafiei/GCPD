@@ -6,7 +6,45 @@ from django.db import models
 
 
 class BaseCase(models.Model):
-    # TODO: Add created_by if needed (optional - info available through complaint/reporting_officer)
+    
+    """
+    CRITICAL TODO 
+
+    Add validation for complainant management workflow
+        Need methods for:
+            - add_complainant (with role-based permissions)
+            - remove_complainant
+            - verify_complainant (for cadet in ComplaintCase)
+
+    Add update option for detective, sergent, captain
+
+    Add update option for location, occurred_at
+
+    """
+
+    """
+    ENHANCEMENT TODO 
+
+    Add case_number field for public identification
+        Cases should have a human-readable number (e.g., "CASE-2025-0001")
+        This is different from auto-increment ID
+
+    
+    """
+
+    """
+    OPTIONAL TODO 
+    
+    Add is_active flag for soft delete
+
+    Add status history
+
+    Add created_by 
+
+    Add hard assign
+
+    """
+
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True) 
     location = models.CharField(max_length=255)
@@ -37,8 +75,6 @@ class BaseCase(models.Model):
         blank=True,
         related_name='cases_as_captain',
     )
-
-    resolved_at = models.DateTimeField(null=True, blank=True)
 
     complainants = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
@@ -152,7 +188,7 @@ class BaseCase(models.Model):
             ("assign_detective", "Can assign detective to case"),
             ("assign_sergeant", "Can assign sergeant to case"),
             ("assign_captain", "Can assign captain to case"),
-            # ("assign_any_role", "Can assign any role to case"),
         ]
 
-    # No reassignment logic implemented yet
+    def __str__(self):
+        return f"Case {self.id}: {self.title} ({self.get_status_display()})"
