@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.db import models
 
+# TODO: Add created_by if needed (optional - info available through complaint/reporting_officer)
+
 
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
@@ -110,6 +112,16 @@ class BaseCase(models.Model):
         default=Status.CREATED,
         db_index=True,
         verbose_name="Case Status",
+    )
+
+    class CaseType(models.TextChoices):
+        COMPLAINT = 'complaint', 'Complaint Case'
+        CRIME_SCENE = 'crime_scene', 'Crime Scene Case'
+
+    case_type = models.CharField(
+        max_length=20,
+        choices=CaseType.choices,
+        verbose_name="Case Type"
     )
 
     class Meta:
