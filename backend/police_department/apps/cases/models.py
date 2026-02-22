@@ -192,3 +192,41 @@ class BaseCase(models.Model):
 
     def __str__(self):
         return f"Case {self.id}: {self.title} ({self.get_status_display()})"
+    
+
+class ComplaintCase(BaseCase):
+
+    complaint = models.OneToOneField(
+        'complaints.Complaint',
+        on_delete=models.PROTECT,
+        related_name='case',
+    )
+    
+    def __str__(self):
+        return f"Complaint Case #{self.id}: {self.title}"
+    
+    @classmethod
+    def create_from_complaint(cls, complaint):
+
+        if complaint.status != complaint.Status.CASE_CREATED:
+            raise ValidationError("Complaint must be in CASE_CREATED status")
+        
+        if hasattr(complaint, 'case'):
+            raise ValidationError("This complaint already has a case")
+        
+        case = cls(
+            complaint=complaint,
+            title=complaint.title,
+            description=complaint.text,
+            location=complaint.location,
+            occurred_at=complaint.occurred_at,
+        )
+        
+        case.complainants.add(complaint.submitter)
+        for complainant in complaint.complainants.all():
+            case.complainants.add(complainant)
+        
+
+        case.save()   
+
+        return case
