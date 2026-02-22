@@ -7,8 +7,7 @@ from django.db import models
 
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    # status = 
+    description = models.TextField(blank=True) 
     location = models.CharField(max_length=255)
     occurred_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -94,6 +93,25 @@ class BaseCase(models.Model):
             return self.captain.has_perm('cases.can_be_captain')
         return False
     
+    class Status(models.TextChoices):
+        CREATED = 'created', 'Created'
+        UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
+        INVESTIGATION_BY_DETECTIVE = 'investigation_by_detective', 'Investigation by Detective'
+        SUSPECT_ASSIGNED = 'suspect_assigned', 'Suspect Assigned'
+        INTERROGATION_STARTED = 'interrogation_started', 'Interrogation Started'
+        REVIEW = 'review', 'Review'
+        PRE_TRIAL_PREPARATION = 'pre_trial_preparation', 'Pre-trial Preparation'
+        TRIAL_HELD = 'trial_held', 'Trial Held'
+        CLOSED = 'closed', 'Closed'
+    
+    status = models.CharField(
+        max_length=50,
+        choices=Status.choices,
+        default=Status.CREATED,
+        db_index=True,
+        verbose_name="Case Status",
+    )
+
     class Meta:
         abstract = True
         permissions = [
