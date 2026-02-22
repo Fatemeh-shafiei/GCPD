@@ -5,7 +5,6 @@ from rest_framework import status, permissions
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-
 from .models import Complaint
 from .serializers import (
     ComplaintSerializer,
@@ -16,25 +15,6 @@ from .serializers import (
 from apps.accounts.permissions import HasPerm
 
 User = get_user_model()
-
-
-def _get_random_cadet():
-    """Get a random user with cadet role."""
-    cadets = User.objects.filter(groups__name__icontains="cadet", is_active=True)
-    if cadets.exists():
-        return cadets.order_by("?").first()
-    return None
-
-
-def _get_random_officer():
-    """Get a random user with officer role."""
-    officers = User.objects.filter(
-        Q(groups__name__icontains="officer") | Q(groups__name__icontains="police"),
-        is_active=True
-    )
-    if officers.exists():
-        return officers.order_by("?").first()
-    return None
 
 
 class ComplaintCreateListView(CreateAPIView, ListAPIView):
@@ -55,13 +35,8 @@ class ComplaintCreateListView(CreateAPIView, ListAPIView):
         ).distinct().order_by('-created_at')
 
     def perform_create(self, serializer):
-        # Assign random cadet and officer
-        assigned_cadet = _get_random_cadet()
-        assigned_officer = _get_random_officer()
-        serializer.save(
-            assigned_cadet=assigned_cadet,
-            assigned_officer=assigned_officer
-        )
+        # Serializer creates complaint and assigns cadet/officer (excluding submitter and complainants)
+        serializer.save()
 
 
 class ComplaintDetailView(RetrieveUpdateAPIView):

@@ -13,85 +13,48 @@ RBAC = {
     },
     "Police Officer": {
         "perms": [
-            # "cases.view_case",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Patrol Officer": {
         "perms": [
             "complaints.review_complaint",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Cadet": {
         "perms": [
             "complaints.review_complaint",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Detective": {
         "perms": [
-            # "cases.propose_suspects",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Sergeant": {
         "perms": [
-            # "cases.approve_suspects",
-        ],
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+],
     },
     "Judge": {
         "perms": [
-            # "cases.view_case",
-        ],
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+            ],
     },
     "Chief": {
         "perms": [
-            # "cases.view_case",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
-    "Police Officer": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Patrol Officer": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Cadet": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Detective": {
-        "perms": [
-            # "cases.propose_suspects",
-        ],
-    },
-    "Sergeant": {
-        "perms": [
-            # "cases.approve_suspects",
-        ],
-    },
-    "Judge": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Chief": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Captain": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    },
-    "Coroner": {
-        "perms": [
-            # "cases.view_case",
-        ],
-    }
-    
 }
 
 class Command(BaseCommand):

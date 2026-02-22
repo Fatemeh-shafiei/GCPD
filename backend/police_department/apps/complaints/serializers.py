@@ -4,6 +4,7 @@ from django.utils import timezone
 from .models import Complaint
 from apps.accounts.models import User
 from django.db import transaction
+from .services import get_random_cadet, get_random_officer
 
 
 class ComplaintSerializer(serializers.ModelSerializer):
@@ -14,7 +15,8 @@ class ComplaintSerializer(serializers.ModelSerializer):
         required=False,
         default=list,
     )
-    # Nested fields for assigned users (read-only)
+    # Read-only display: submitter and assignees as username strings
+    submitter = serializers.StringRelatedField(read_only=True)
     assigned_cadet = serializers.StringRelatedField(read_only=True)
     assigned_officer = serializers.StringRelatedField(read_only=True)
     # List of complainants (read-only)
@@ -30,7 +32,7 @@ class ComplaintSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id", "submitter", "status", "rejection_count",
-            "assigned_cadet", "assigned_officer", "rejection_notes", 
+            "assigned_cadet", "assigned_officer", "rejection_notes",
             "created_at", "complainants",
         ]
 
@@ -60,9 +62,10 @@ class ComplaintSerializer(serializers.ModelSerializer):
         if request is None or request.user.is_anonymous:
             raise serializers.ValidationError("Authentication required.")
 
-        # submitter is automatically set from request.user
-        complaint = Complaint.objects.create(submitter=request.user, **validated_data)
+        submitter = request.user
 
+        # Resolve complainants from national_ids first
+        complainant_users = []
         if national_ids:
             users = list(User.objects.filter(national_id__in=national_ids))
             found = {u.national_id for u in users}
@@ -71,7 +74,26 @@ class ComplaintSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"complainant_national_ids": f"Unknown national IDs: {missing}"}
                 )
-            complaint.complainants.set(users)
+            complainant_users = users
+
+        # Build exclusion list: submitter + all complainants
+        exclude_users = [submitter] + complainant_users
+
+        # Get random cadet and officer, excluding submitter and complainants
+        assigned_cadet = get_random_cadet(exclude_users=exclude_users)
+        assigned_officer = get_random_officer(exclude_users=exclude_users)
+
+        # Create complaint with all assignments
+        complaint = Complaint.objects.create(
+            submitter=submitter,
+            assigned_cadet=assigned_cadet,
+            assigned_officer=assigned_officer,
+            **validated_data
+        )
+
+        # Set complainants
+        if complainant_users:
+            complaint.complainants.set(complainant_users)
 
         return complaint
 

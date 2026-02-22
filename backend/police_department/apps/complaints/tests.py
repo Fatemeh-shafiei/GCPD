@@ -37,11 +37,15 @@ class ComplaintFlowTests(TestCase):
             content_type=complaint_ct,
             codename="review_complaint"
         )
+        self.edit_perm = Permission.objects.get(
+            content_type=complaint_ct,
+            codename="edit_complaint"
+        )
 
         # Add permissions to groups
         self.cadet_group.permissions.add(self.submit_perm, self.review_perm)
         self.officer_group.permissions.add(self.submit_perm, self.review_perm)
-        self.complainant_group.permissions.add(self.submit_perm)
+        self.complainant_group.permissions.add(self.submit_perm, self.edit_perm)
 
         # Create complainant user
         self.complainant = User.objects.create_user(
@@ -54,6 +58,7 @@ class ComplaintFlowTests(TestCase):
             last_name="User",
         )
         self.complainant.groups.add(self.complainant_group)
+        self.complainant.user_permissions.add(self.edit_perm)  # resubmit requires edit_complaint
         self.complainant.main_role = self.cadet_role
         self.complainant.save()
 
@@ -111,6 +116,34 @@ class ComplaintFlowTests(TestCase):
         complaint = Complaint.objects.get(pk=response.data['id'])
         self.assertIn(self.cadet_group, complaint.assigned_cadet.groups.all())
         self.assertIn(self.officer_group, complaint.assigned_officer.groups.all())
+
+    def test_submitter_and_complainants_never_assigned_as_cadet_or_officer(self):
+        """Assigned cadet and officer must never be the submitter or a complainant."""
+        # Submitter (self.complainant) has cadet role in setup; must not be assigned
+        response = self._create_complaint()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        complaint = Complaint.objects.get(pk=response.data['id'])
+        self.assertNotEqual(
+            complaint.assigned_cadet_id,
+            complaint.submitter_id,
+            "Assigned cadet must not be the submitter.",
+        )
+        self.assertNotEqual(
+            complaint.assigned_officer_id,
+            complaint.submitter_id,
+            "Assigned officer must not be the submitter.",
+        )
+        for comp in complaint.complainants.all():
+            self.assertNotEqual(
+                complaint.assigned_cadet_id,
+                comp.id,
+                "Assigned cadet must not be a complainant.",
+            )
+            self.assertNotEqual(
+                complaint.assigned_officer_id,
+                comp.id,
+                "Assigned officer must not be a complainant.",
+            )
 
     def test_complaint_creation_starts_in_pending_status(self):
         """Test that new complaints start in pending status."""
@@ -371,7 +404,7 @@ class ComplaintFlowTests(TestCase):
             "rejection_note": "Needs more info"
         }, format='json')
 
-        # Random user tries to resubmit
+        # Random user (has edit_perm so permission passes, but is not submitter/complainant)
         random_user = User.objects.create_user(
             username="random_user",
             password="testpass",
@@ -379,6 +412,8 @@ class ComplaintFlowTests(TestCase):
             phone="09123337777",
             national_id="4444444444",
         )
+        random_user.groups.add(self.complainant_group)  # has edit_perm
+        random_user.save()
         self.client.force_authenticate(user=random_user)
 
         resubmit_url = reverse('complaint-resubmission', kwargs={'pk': complaint_id})
