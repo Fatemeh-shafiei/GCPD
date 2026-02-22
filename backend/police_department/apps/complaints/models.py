@@ -46,8 +46,6 @@ class Complaint(models.Model):
             ("review_complaint", "Can review complaints"),
             ("edit_complaint", "Can edit complaints"),
             ("submit_complaint", "Can submit complaints"),
-            ("assign_cadet", "Can assign cadet to complaint"),
-            ("assign_officer", "Can assign officer to complaint"),
         ]
 
     submitter = models.ForeignKey(
@@ -124,22 +122,23 @@ class Complaint(models.Model):
                     "status": self.status,
                     "timestamp": self.updated_at.isoformat(),
                 })
-            
+
             is_max_reached = self.increment_rejection_count()
             if is_max_reached:
                 # Auto-discard if max rejections reached
                 new_status = self.Status.DISCARDED
+                self.status = new_status  # Update in-memory status
                 self.save(update_fields=["rejection_count", "rejection_notes", "status", "updated_at"])
+                return  # Exit early, no further transition needed
             else:
                 self.save(update_fields=["rejection_count", "rejection_notes", "updated_at"])
 
-        # Validate transition (unless already discarded above)
-        if new_status != self.Status.DISCARDED or self.status != self.Status.RETURNED_TO_COMPLAINANT:
-            allowed = self.ALLOWED_TRANSITIONS.get(self.status, set())
-            if new_status not in allowed:
-                raise ValidationError(
-                    f"Invalid status transition: {self.status} → {new_status}"
-                )
+        # Validate transition
+        allowed = self.ALLOWED_TRANSITIONS.get(self.status, set())
+        if new_status not in allowed:
+            raise ValidationError(
+                f"Invalid status transition: {self.status} → {new_status}"
+            )
 
         self.status = new_status
         self.save(update_fields=["status", "updated_at"])

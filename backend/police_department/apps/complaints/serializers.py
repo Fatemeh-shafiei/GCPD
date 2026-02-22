@@ -5,6 +5,7 @@ from .models import Complaint
 from apps.accounts.models import User
 from django.db import transaction
 
+
 class ComplaintSerializer(serializers.ModelSerializer):
     # accept a list of national_ids to look up complainants
     complainant_national_ids = serializers.ListField(
@@ -13,15 +14,22 @@ class ComplaintSerializer(serializers.ModelSerializer):
         required=False,
         default=list,
     )
+    # Nested fields for assigned users (read-only)
+    assigned_cadet = serializers.StringRelatedField(read_only=True)
+    assigned_officer = serializers.StringRelatedField(read_only=True)
 
     class Meta:
         model = Complaint
         fields = [
             "id", "submitter", "text", "location",
             "occurred_at", "complainant_national_ids",
-            "status", "created_at",
+            "status", "rejection_count", "assigned_cadet", "assigned_officer",
+            "rejection_notes", "created_at",
         ]
-        read_only_fields = ["id", "submitter", "status", "created_at"]
+        read_only_fields = [
+            "id", "submitter", "status", "rejection_count",
+            "assigned_cadet", "assigned_officer", "rejection_notes", "created_at",
+        ]
 
     def validate_occurred_at(self, value):
         if value > timezone.now():
@@ -63,3 +71,52 @@ class ComplaintSerializer(serializers.ModelSerializer):
             complaint.complainants.set(users)
 
         return complaint
+
+
+class ComplaintCadetReviewSerializer(serializers.Serializer):
+    """Serializer for cadet review actions."""
+    action = serializers.ChoiceField(choices=["approve", "return"])
+    rejection_note = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        action = attrs.get("action")
+        rejection_note = attrs.get("rejection_note")
+
+        if action == "return" and not rejection_note:
+            raise serializers.ValidationError(
+                {"rejection_note": "Rejection note is required when returning complaint."}
+            )
+        return attrs
+
+
+class ComplaintOfficerReviewSerializer(serializers.Serializer):
+    """Serializer for officer review actions."""
+    action = serializers.ChoiceField(choices=["approve", "return"])
+    rejection_note = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        action = attrs.get("action")
+        rejection_note = attrs.get("rejection_note")
+
+        if action == "return" and not rejection_note:
+            raise serializers.ValidationError(
+                {"rejection_note": "Rejection note is required when returning complaint."}
+            )
+        return attrs
+
+
+class ComplaintResubmissionSerializer(serializers.ModelSerializer):
+    """Serializer for complainant to resubmit/fix complaint after return."""
+    class Meta:
+        model = Complaint
+        fields = ["text", "location", "occurred_at"]
+
+    def validate_occurred_at(self, value):
+        if value > timezone.now():
+            raise serializers.ValidationError("occurred_at cannot be in the future.")
+        return value
+
+    def validate_text(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Complaint description cannot be empty.")
+        return value
