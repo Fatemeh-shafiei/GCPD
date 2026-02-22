@@ -1,0 +1,87 @@
+# complaints/services.py
+from django.core.exceptions import ValidationError, PermissionDenied
+from django.utils import timezone
+from .models import Complaint
+
+
+def submit_complaint(complaint: Complaint, submitted_by) -> Complaint:
+    """Complainant submits — moves PENDING → UNDER_CADET_REVIEW."""
+    if complaint.submitter != submitted_by:
+        raise PermissionDenied("Only the submitter can submit this complaint.")
+    
+    if complaint.rejection_count >= 3:
+        complaint.transition_to(Complaint.Status.CLOSED)
+        return complaint
+
+    complaint.transition_to(Complaint.Status.UNDER_CADET_REVIEW)
+    return complaint
+
+
+def cadet_forward_to_officer(complaint: Complaint, cadet, assigned_officer) -> Complaint:
+    """Cadet approves — moves UNDER_CADET_REVIEW → UNDER_OFFICER_REVIEW."""
+    if complaint.assigned_cadet and complaint.assigned_cadet != cadet:
+        raise PermissionDenied("You are not the assigned cadet for this complaint.")
+
+    complaint.assigned_officer = assigned_officer
+    complaint.assigned_cadet = cadet
+    complaint.save(update_fields=["assigned_officer", "assigned_cadet", "updated_at"])
+    complaint.transition_to(Complaint.Status.UNDER_OFFICER_REVIEW)
+    return complaint
+
+
+def cadet_return_to_complainant(complaint: Complaint, cadet, rejection_message: str) -> Complaint:
+    """Cadet rejects — moves UNDER_CADET_REVIEW → RETURNED_TO_COMPLAINANT."""
+    if not rejection_message.strip():
+        raise ValidationError("A rejection message is required.")
+
+    reasons = complaint.rejection_reasons or []
+    reasons.append({
+        "by": cadet.username,
+        "message": rejection_message,
+        "at": timezone.now().isoformat(),
+    })
+    complaint.rejection_reasons = reasons
+    complaint.save(update_fields=["rejection_reasons", "updated_at"])
+    complaint.transition_to(Complaint.Status.RETURNED_TO_COMPLAINANT)
+    return complaint
+
+
+def complainant_resubmit(complaint: Complaint, submitted_by) -> Complaint:
+    """Complainant fixes and resubmits — RETURNED_TO_COMPLAINANT → UNDER_CADET_REVIEW."""
+    if complaint.submitter != submitted_by:
+        raise PermissionDenied("Only the original submitter can resubmit.")
+
+    complaint.rejection_count += 1
+    complaint.save(update_fields=["rejection_count", "updated_at"])
+
+    if complaint.rejection_count >= 3:
+        complaint.transition_to(Complaint.Status.CLOSED)
+        return complaint
+
+    complaint.transition_to(Complaint.Status.UNDER_CADET_REVIEW)
+    return complaint
+
+
+def officer_approve(complaint: Complaint, officer) -> Complaint:
+    """Officer approves — UNDER_OFFICER_REVIEW → CASE_CREATED."""
+    if complaint.assigned_officer and complaint.assigned_officer != officer:
+        raise PermissionDenied("You are not the assigned officer for this complaint.")
+    
+    complaint.transition_to(Complaint.Status.CASE_CREATED)
+    # hook: trigger case creation here or via signal
+    return complaint
+
+
+def officer_return_to_cadet(complaint: Complaint, officer, note: str) -> Complaint:
+    """Officer rejects back to cadet — UNDER_OFFICER_REVIEW → UNDER_CADET_REVIEW."""
+    reasons = complaint.rejection_reasons or []
+    reasons.append({
+        "by": officer.username,
+        "role": "officer",
+        "message": note,
+        "at": timezone.now().isoformat(),
+    })
+    complaint.rejection_reasons = reasons
+    complaint.save(update_fields=["rejection_reasons", "updated_at"])
+    complaint.transition_to(Complaint.Status.UNDER_CADET_REVIEW)
+    return complaint

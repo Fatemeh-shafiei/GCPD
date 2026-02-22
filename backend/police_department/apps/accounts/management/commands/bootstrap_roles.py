@@ -7,6 +7,42 @@ from django.db import transaction
 RBAC = {
     "Citizen": {
         "perms": [
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+        ],
+    },
+    "Police Officer": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Patrol Officer": {
+        "perms": [
+            "complaints.review_complaint",
+        ],
+    },
+    "Cadet": {
+        "perms": [
+            "complaints.review_complaint",
+        ],
+    },
+    "Detective": {
+        "perms": [
+            # "cases.propose_suspects",
+        ],
+    },
+    "Sergeant": {
+        "perms": [
+            # "cases.approve_suspects",
+        ],
+    },
+    "Judge": {
+        "perms": [
+            # "cases.view_case",
+        ],
+    },
+    "Chief": {
+        "perms": [
             # "cases.view_case",
         ],
     },
