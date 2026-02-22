@@ -38,11 +38,16 @@ class BaseCase(models.Model):
         related_name='cases_as_captain',
     )
 
-    # resolved_at = models.DateTimeField(null=True, blank=True)
-    # complainants = models.ManyToManyField(User, related_name='cases_as_complainant')
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    complainants = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name='cases_as_complainant',
+        blank=True,
+    )
 
     def assign_detective(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assiged 
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
             raise ValidationError("Only the case captain can assign a detective")
         
         if not user.has_perm('cases.can_be_detective'):
@@ -53,7 +58,7 @@ class BaseCase(models.Model):
         return self
     
     def assign_sergeant(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assiged 
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
             raise ValidationError("Only the case captain can assign a sergeant")
         
         if not user.has_perm('cases.can_be_sergeant'):
