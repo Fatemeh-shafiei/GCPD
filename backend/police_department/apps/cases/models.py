@@ -4,10 +4,9 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.db import models
 
-# TODO: Add created_by if needed (optional - info available through complaint/reporting_officer)
-
 
 class BaseCase(models.Model):
+    # TODO: Add created_by if needed (optional - info available through complaint/reporting_officer)
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True) 
     location = models.CharField(max_length=255)
@@ -47,54 +46,6 @@ class BaseCase(models.Model):
         blank=True,
     )
 
-    def assign_detective(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
-            raise ValidationError("Only the case captain can assign a detective")
-        
-        if not user.has_perm('cases.can_be_detective'):
-            raise ValidationError(f"User {user.username} is not qualified to be a detective")
-
-        self.detective = user
-        self.save(update_fields=['detective', 'updated_at'])
-        return self
-    
-    def assign_sergeant(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
-            raise ValidationError("Only the case captain can assign a sergeant")
-        
-        if not user.has_perm('cases.can_be_sergeant'):
-            raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
-        
-        self.sergeant = user
-        self.save(update_fields=['sergeant', 'updated_at'])
-        return self
-    
-    def assign_captain(self, user, assigned_by):        
-        if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
-            raise ValidationError("You don't have permission to assign a captain")
-        
-        if not user.has_perm('cases.can_be_captain'):
-            raise ValidationError(f"User {user.username} is not qualified to be a captain")
-        
-        self.captain = user
-        self.save(update_fields=['captain', 'updated_at'])
-        return self
-    
-    def is_detective_valid(self):
-        if self.detective:
-            return self.detective.has_perm('cases.can_be_detective')
-        return False
-    
-    def is_sergeant_valid(self):
-        if self.sergeant:
-            return self.sergeant.has_perm('cases.can_be_sergeant')
-        return False
-    
-    def is_captain_valid(self):
-        if self.captain:
-            return self.captain.has_perm('cases.can_be_captain')
-        return False
-    
     class Status(models.TextChoices):
         CREATED = 'created', 'Created'
         UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
@@ -124,6 +75,74 @@ class BaseCase(models.Model):
         verbose_name="Case Type"
     )
 
+    def assign_detective(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+            raise ValidationError("Only the case captain can assign a detective")
+        
+        if not user.has_perm('cases.can_be_detective'):
+            raise ValidationError(f"User {user.username} is not qualified to be a detective")
+        
+        if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
+            raise ValidationError(f"Cannot assign detective in {self.status} status")
+
+        self.detective = user
+        self.save(update_fields=['detective', 'updated_at'])
+
+        if self.sergeant:
+            self.status = self.Status.INVESTIGATION_BY_DETECTIVE
+            self.save(update_fields=['status', 'updated_at'])
+    
+        return self
+    
+    def assign_sergeant(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+            raise ValidationError("Only the case captain can assign a sergeant")
+        
+        if not user.has_perm('cases.can_be_sergeant'):
+            raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
+        
+        if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
+            raise ValidationError(f"Cannot assign sergeant in {self.status} status")
+        
+        self.sergeant = user
+        self.save(update_fields=['sergeant', 'updated_at'])
+
+        if self.detective:
+            self.status = self.Status.INVESTIGATION_BY_DETECTIVE
+            self.save(update_fields=['status', 'updated_at'])
+
+        return self
+    
+    def assign_captain(self, user, assigned_by):        
+        if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
+            raise ValidationError("You don't have permission to assign a captain")
+        
+        if not user.has_perm('cases.can_be_captain'):
+            raise ValidationError(f"User {user.username} is not qualified to be a captain")
+        
+        if self.status not in [self.Status.CREATED]:
+            raise ValidationError(f"Cannot assign captain in {self.status} status")
+        
+        self.captain = user
+        self.status = self.Status.UNDER_CAPTAIN_REVIEW
+        self.save(update_fields=['captain', 'status', 'updated_at'])
+        return self
+    
+    def is_detective_valid(self):
+        if self.detective:
+            return self.detective.has_perm('cases.can_be_detective')
+        return False
+    
+    def is_sergeant_valid(self):
+        if self.sergeant:
+            return self.sergeant.has_perm('cases.can_be_sergeant')
+        return False
+    
+    def is_captain_valid(self):
+        if self.captain:
+            return self.captain.has_perm('cases.can_be_captain')
+        return False
+
     class Meta:
         abstract = True
         permissions = [
@@ -135,3 +154,5 @@ class BaseCase(models.Model):
             ("assign_captain", "Can assign captain to case"),
             # ("assign_any_role", "Can assign any role to case"),
         ]
+
+    # No reassignment logic implemented yet
