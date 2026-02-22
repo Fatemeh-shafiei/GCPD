@@ -2,7 +2,6 @@ from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from django.db import models
 
 
 class BaseCase(models.Model):
@@ -203,7 +202,7 @@ class ComplaintCase(BaseCase):
     )
     
     def __str__(self):
-        return f"Complaint Case #{self.id}: {self.title}"
+        return f"Complaint Case #{self.id}: {self.title}"  
     
     @classmethod
     def create_from_complaint(cls, complaint):
@@ -216,17 +215,18 @@ class ComplaintCase(BaseCase):
         
         case = cls(
             complaint=complaint,
-            title=complaint.title,
+            title=f"Case from Complaint #{complaint.id}",
             description=complaint.text,
             location=complaint.location,
             occurred_at=complaint.occurred_at,
+            case_type=cls.CaseType.COMPLAINT,
         )
         
-        case.complainants.add(complaint.submitter)
-        for complainant in complaint.complainants.all():
-            case.complainants.add(complainant)
-        
+        case.save()
 
-        case.save()   
+        case.complainants.add(complaint.submitter)
+
+        for complainant in complaint.complainants.all():
+            case.complainants.add(complainant)   
 
         return case
