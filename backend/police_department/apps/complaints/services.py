@@ -2,6 +2,7 @@
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 import random
 from .models import Complaint
 
@@ -11,39 +12,30 @@ User = get_user_model()
 def get_random_cadet(exclude_users=None):
     """
     Get a random cadet, excluding specified users.
-    
+
     Args:
         exclude_users: List of User objects or user IDs to exclude from assignment.
                       Excludes submitter and users already assigned to other complaints.
-    
+
     Returns:
         A random active cadet User object.
-    
+
     Raises:
         ValidationError: If no available cadets are found.
     """
     cadets = User.objects.filter(
-        main_role__name='Cadet',
+        main_role__name__iexact='Cadet',
         is_active=True
     )
 
-    # Build exclusion list
+    # Build exclusion list: only submitter and complainants (never exclude by other assignments)
     excluded_ids = set()
-    
-    # Add explicitly excluded users
     if exclude_users:
         for user in exclude_users:
             if hasattr(user, 'id'):
                 excluded_ids.add(user.id)
             else:
                 excluded_ids.add(user)
-    
-    # Exclude users already assigned as cadet to other complaints
-    assigned_cadet_ids = Complaint.objects.filter(
-        assigned_cadet__isnull=False
-    ).values_list('assigned_cadet', flat=True)
-    excluded_ids.update(assigned_cadet_ids)
-    
     if excluded_ids:
         cadets = cadets.exclude(id__in=excluded_ids)
 
@@ -56,39 +48,32 @@ def get_random_cadet(exclude_users=None):
 def get_random_officer(exclude_users=None):
     """
     Get a random officer (Detective or Sergeant), excluding specified users.
-    
+
     Args:
         exclude_users: List of User objects or user IDs to exclude from assignment.
                       Excludes submitter and users already assigned to other complaints.
-    
+
     Returns:
         A random active officer User object.
-    
+
     Raises:
         ValidationError: If no available officers are found.
     """
     officers = User.objects.filter(
-        main_role__name__in=['Police Officer', 'Sergeant'],
-        is_active=True
+        Q(main_role__name__iexact='Police Officer')
+        | Q(main_role__name__iexact='Patrol Officer')
+        | Q(main_role__name__iexact='officer'),
+        is_active=True,
     )
 
-    # Build exclusion list
+    # Build exclusion list: only submitter and complainants (never exclude by other assignments)
     excluded_ids = set()
-    
-    # Add explicitly excluded users
     if exclude_users:
         for user in exclude_users:
             if hasattr(user, 'id'):
                 excluded_ids.add(user.id)
             else:
                 excluded_ids.add(user)
-    
-    # Exclude users already assigned as officer to other complaints
-    assigned_officer_ids = Complaint.objects.filter(
-        assigned_officer__isnull=False
-    ).values_list('assigned_officer', flat=True)
-    excluded_ids.update(assigned_officer_ids)
-    
     if excluded_ids:
         officers = officers.exclude(id__in=excluded_ids)
 
@@ -128,14 +113,14 @@ def cadet_return_to_complainant(complaint: Complaint, cadet, rejection_message: 
     if not rejection_message.strip():
         raise ValidationError("A rejection message is required.")
 
-    reasons = complaint.rejection_reasons or []
-    reasons.append({
+    notes = complaint.rejection_notes or []
+    notes.append({
         "by": cadet.username,
         "message": rejection_message,
         "at": timezone.now().isoformat(),
     })
-    complaint.rejection_reasons = reasons
-    complaint.save(update_fields=["rejection_reasons", "updated_at"])
+    complaint.rejection_notes = notes
+    complaint.save(update_fields=["rejection_notes", "updated_at"])
     complaint.transition_to(Complaint.Status.RETURNED_TO_COMPLAINANT)
     return complaint
 
@@ -168,14 +153,14 @@ def officer_approve(complaint: Complaint, officer) -> Complaint:
 
 def officer_return_to_cadet(complaint: Complaint, officer, note: str) -> Complaint:
     """Officer rejects back to cadet — UNDER_OFFICER_REVIEW → UNDER_CADET_REVIEW."""
-    reasons = complaint.rejection_reasons or []
-    reasons.append({
+    notes = complaint.rejection_notes or []
+    notes.append({
         "by": officer.username,
         "role": "officer",
         "message": note,
         "at": timezone.now().isoformat(),
     })
-    complaint.rejection_reasons = reasons
-    complaint.save(update_fields=["rejection_reasons", "updated_at"])
+    complaint.rejection_notes = notes
+    complaint.save(update_fields=["rejection_notes", "updated_at"])
     complaint.transition_to(Complaint.Status.UNDER_CADET_REVIEW)
     return complaint

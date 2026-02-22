@@ -35,8 +35,8 @@ class ComplaintCreateListView(CreateAPIView, ListAPIView):
         ).distinct().order_by('-created_at')
 
     def perform_create(self, serializer):
-        # Serializer handles assignment of cadet/officer excluding submitter and complainants
-        pass
+        # Serializer creates complaint and assigns cadet/officer (excluding submitter and complainants)
+        serializer.save()
 
 
 class ComplaintDetailView(RetrieveUpdateAPIView):

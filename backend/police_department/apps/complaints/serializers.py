@@ -15,7 +15,8 @@ class ComplaintSerializer(serializers.ModelSerializer):
         required=False,
         default=list,
     )
-    # Nested fields for assigned users (read-only)
+    # Read-only display: submitter and assignees as username strings
+    submitter = serializers.StringRelatedField(read_only=True)
     assigned_cadet = serializers.StringRelatedField(read_only=True)
     assigned_officer = serializers.StringRelatedField(read_only=True)
     # List of complainants (read-only)
