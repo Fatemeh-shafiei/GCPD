@@ -1,0 +1,65 @@
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  phone: string;
+  national_id: string;
+  first_name: string;
+  last_name: string;
+  main_role: number | null;
+  is_active: boolean;
+  is_staff: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AuthState {
+  accessToken: string | null;
+  user: User | null;
+  setAuth: (accessToken: string, user: User) => void;
+  logout: () => void;
+  isAuthenticated: () => boolean;
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set, get) => ({
+      accessToken: null,
+      user: null,
+
+      setAuth: (accessToken: string, user: User) => {
+        set({ accessToken, user });
+      },
+
+      logout: () => {
+        set({ accessToken: null, user: null });
+      },
+
+      isAuthenticated: () => {
+        return !!get().accessToken;
+      },
+    }),
+    {
+      name: "auth-storage",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        accessToken: state.accessToken,
+        user: state.user,
+      }),
+    }
+  )
+);
+
+export const useAuth = () => {
+  const store = useAuthStore();
+  return {
+    accessToken: store.accessToken,
+    user: store.user,
+    isAuthenticated: store.isAuthenticated(),
+    setAuth: store.setAuth,
+    logout: store.logout,
+  };
+};
