@@ -7,29 +7,39 @@ from django.db import transaction
 RBAC = {
     "Citizen": {
         "perms": [
-            # "cases.view_case",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Police Officer": {
         "perms": [
            "evidence.view_evidence",
             'evidence.add_evidence',
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Patrol Officer": {
         "perms": [
             # "cases.view_case",
            'evidence.add_evidence',
+            "complaints.review_complaint",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Cadet": {
         "perms": [
-            # "cases.view_case",
+            "complaints.review_complaint",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Detective": {
         "perms": [
            "evidence.view_evidence",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Sergeant": {
@@ -63,6 +73,22 @@ RBAC = {
         ],
     }
     
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+],
+    },
+    "Judge": {
+        "perms": [
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+            ],
+    },
+    "Chief": {
+        "perms": [
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+        ],
+    },
 }
 
 class Command(BaseCommand):
