@@ -263,3 +263,95 @@ class CrimeSceneCase(BaseCase):
         permissions = [
                 ("approve_crime_scene", "Can approve crime scene case"), 
         ]
+
+
+
+
+class Suspect(models.Model):
+    
+    class Status(models.TextChoices):
+        IDENTIFIED = 'identified', 'Identified'
+        WANTED = 'wanted', 'Wanted'
+        INTENSE_WANTED = 'intense_wanted', 'Intense Wanted'
+        ARRESTED = 'arrested', 'Arrested'
+        RELEASED = 'released', 'Released'
+        CONVICTED = 'convicted', 'Convicted'
+        ACQUITTED = 'acquitted', 'Acquitted'
+
+    case = models.ForeignKey(
+        'cases.Case',
+        on_delete=models.PROTECT,
+        related_name='suspects',
+        verbose_name="Case",
+    )
+    
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='suspect_cases',
+        verbose_name="User",
+    )
+    
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.IDENTIFIED,
+        verbose_name="Status",
+    )
+    
+    # TODO: add or get wanted_score
+    
+    # arrest_date = models.DateTimeField(
+    #     null=True,
+    #     blank=True,
+    #     verbose_name="Arrest Date",
+    #     help_text="When the suspect was arrested"
+    # )
+    
+    # release_date = models.DateTimeField(
+    #     null=True,
+    #     blank=True,
+    #     verbose_name="Release Date",
+    #     help_text="When the suspect was released (bail/acquitted)"
+    # )
+    
+    crime_level = models.IntegerField(
+        verbose_name="Criem Level",
+        help_text="1-4 based on crime level"
+    )
+    
+    notes = models.TextField(
+        blank=True,
+        verbose_name="Notes",
+        help_text="Additional notes about the suspect"
+    )
+    
+    photo_url = models.URLField(
+        blank=True,
+        verbose_name="Photo URL",
+        help_text="URL to suspect's photo"
+    )
+    
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Created At"
+    )
+    
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name="Updated At"
+    )
+
+    class Meta:
+        verbose_name = "Suspect"
+        verbose_name_plural = "Suspects"
+        unique_together = ['case', 'user']  # Each user once per case
+        indexes = [
+            models.Index(fields=['status']),
+            # models.Index(fields=['wanted_score']),
+            models.Index(fields=['crime_level']),
+        ]
+        # TODO : add permission
+
+    def __str__(self):
+        return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
