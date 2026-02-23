@@ -4,6 +4,7 @@ import LoginPage from "./pages/login";
 import SignupPage from "./pages/signup";
 import AntProvider from "./providers/AntProvider";
 import { useAuth } from "./store/authStore";
+import DashboardLayout from "./layouts/DashboardLayout";
 
 function App() {
   const { isAuthenticated } = useAuth();
@@ -14,7 +15,11 @@ function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           {isAuthenticated ? (
-            <Route path="/dashboard" element={<div>Dashboard</div>} />
+            <>
+              <Route path="/dashboard" element={<DashboardLayout />}>
+                <Route index element={<div>Dashboard</div>} />
+              </Route>
+            </>
           ) : (
             <>
               <Route path="/login" element={<LoginPage />} />
