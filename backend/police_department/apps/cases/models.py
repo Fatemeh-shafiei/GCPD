@@ -373,3 +373,20 @@ class Suspect(models.Model):
             if days_wanted >= 30:
                 self.status = self.Status.INTENSE_WANTED
                 self.save(update_fields=['status', 'updated_at'])
+
+    def clean(self):
+        if self.wanted_score < 0:
+            raise ValidationError({'wanted_score': 'Wanted score cannot be negative'})
+        
+        if self.crime_level < 1 or self.crime_level > 4:
+            raise ValidationError({'crime_level': 'Crime level must be between 1 and 4'})
+        
+        if self.arrest_date and self.arrest_date > timezone.now():
+            raise ValidationError({'arrest_date': 'Arrest date cannot be in the future'})
+        
+        if self.release_date and self.release_date > timezone.now():
+            raise ValidationError({'release_date': 'Release date cannot be in the future'})
+    
+    def save(self, *args, **kwargs):
+        self.full_clean() 
+        super().save(*args, **kwargs) 
