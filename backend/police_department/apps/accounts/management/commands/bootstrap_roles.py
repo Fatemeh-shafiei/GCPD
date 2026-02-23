@@ -12,12 +12,14 @@ RBAC = {
     },
     "Police Officer": {
         "perms": [
-            # "cases.view_case",
+           "evidence.view_evidence",
+            'evidence.add_evidence',
         ],
     },
     "Patrol Officer": {
         "perms": [
             # "cases.view_case",
+           'evidence.add_evidence',
         ],
     },
     "Cadet": {
@@ -27,32 +29,37 @@ RBAC = {
     },
     "Detective": {
         "perms": [
-            # "cases.propose_suspects",
+           "evidence.view_evidence",
         ],
     },
     "Sergeant": {
         "perms": [
             # "cases.approve_suspects",
+            'evidence.add_evidence',
         ],
     },
     "Judge": {
         "perms": [
-            # "cases.view_case",
+            'evidence.view_evidence',
         ],
     },
     "Chief": {
         "perms": [
-            # "cases.view_case",
+            'evidence.view_evidence',
+            'evidence.add_evidence',
         ],
     },
     "Captain": {
         "perms": [
-            # "cases.view_case",
+            "evidence.view_evidence",
+            'evidence.add_evidence',
         ],
     },
     "Coroner": {
         "perms": [
-            # "cases.view_case",
+            "evidence.view_evidence",
+            'evidence.add_evidence',
+
         ],
     }
     
@@ -60,7 +67,6 @@ RBAC = {
 
 class Command(BaseCommand):
     help = "Create/update roles, groups, and assign permissions."
-
     @transaction.atomic
     def handle(self, *args, **options):
         for role_name, cfg in RBAC.items():
