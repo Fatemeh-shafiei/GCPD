@@ -1,0 +1,94 @@
+services:
+  # PostgreSQL Database
+  db:
+    image: hub.hamdocker.ir/postgres:16-alpine
+    container_name: gcpd_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${DB_NAME:-gcpd_db}
+      POSTGRES_USER: ${DB_USER:-gcpd_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-gcpd_password}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DB_USER:-gcpd_user} -d ${DB_NAME:-gcpd_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gcpd_network
+
+  # Django Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gcpd_backend
+    volumes:
+      - ./backend/police_department:/app/police_department
+      - backend_media:/app/media
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-django-insecure-dev-key-change-in-production}
+      DEBUG: ${DEBUG:-True}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend,0.0.0.0}
+      DB_NAME: ${DB_NAME:-gcpd_db}
+      DB_USER: ${DB_USER:-gcpd_user}
+      DB_PASSWORD: ${DB_PASSWORD:-gcpd_password}
+      DB_HOST: db
+      DB_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python police_department/manage.py migrate &&
+             python police_department/manage.py bootstrap_roles &&
+             python police_department/manage.py runserver 0.0.0.0:8000"
+    networks:
+      - gcpd_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
+    container_name: gcpd_frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - gcpd_network
+
+  # Development mode: Frontend with hot-reload (optional, uncomment for development)
+  frontend_dev:
+    image: hub.hamdocker.ir/node:20-alpine
+    container_name: gcpd_frontend_dev
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    profiles:
+      - dev
+    networks:
+      - gcpd_network
+
+networks:
+  gcpd_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  backend_media:

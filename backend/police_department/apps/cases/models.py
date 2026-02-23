@@ -1,0 +1,265 @@
+from django.db import models
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+
+class BaseCase(models.Model):
+    
+    """
+    CRITICAL TODO 
+
+    Add validation for complainant management workflow
+        Need methods for:
+            - add_complainant (with role-based permissions)
+            - remove_complainant
+            - verify_complainant (for cadet in ComplaintCase)
+
+    Add update option for detective, sergent, captain
+
+    Add update option for location, occurred_at
+
+    """
+
+    """
+    ENHANCEMENT TODO 
+
+    Add case_number field for public identification
+        Cases should have a human-readable number (e.g., "CASE-2025-0001")
+        This is different from auto-increment ID
+
+    
+    """
+
+    """
+    OPTIONAL TODO 
+    
+    Add is_active flag for soft delete
+
+    Add status history
+
+    Add created_by 
+
+    Add hard assign
+
+    """
+
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True) 
+    location = models.CharField(max_length=255)
+    occurred_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    detective = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='%(class)s_as_detective',
+    )
+
+    sergeant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='%(class)s_as_sergeant',
+    ) 
+    
+    captain = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='%(class)s_as_captain',
+    )
+
+    complainants = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name='%(class)s_as_complainant',
+        blank=True,
+    )
+
+    class Status(models.TextChoices):
+        CREATED = 'created', 'Created'
+        UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
+        INVESTIGATION_BY_DETECTIVE = 'investigation_by_detective', 'Investigation by Detective'
+        SUSPECT_ASSIGNED = 'suspect_assigned', 'Suspect Assigned'
+        INTERROGATION_STARTED = 'interrogation_started', 'Interrogation Started'
+        REVIEW = 'review', 'Review'
+        PRE_TRIAL_PREPARATION = 'pre_trial_preparation', 'Pre-trial Preparation'
+        TRIAL_HELD = 'trial_held', 'Trial Held'
+        CLOSED = 'closed', 'Closed'
+    
+    status = models.CharField(
+        max_length=50,
+        choices=Status.choices,
+        default=Status.CREATED,
+        db_index=True,
+        verbose_name="Case Status",
+    )
+
+    class CaseType(models.TextChoices):
+        COMPLAINT = 'complaint', 'Complaint Case'
+        CRIME_SCENE = 'crime_scene', 'Crime Scene Case'
+
+    case_type = models.CharField(
+        max_length=20,
+        choices=CaseType.choices,
+        verbose_name="Case Type"
+    )
+
+    def assign_detective(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+            raise ValidationError("Only the case captain can assign a detective")
+        
+        if not user.has_perm('cases.can_be_detective'):
+            raise ValidationError(f"User {user.username} is not qualified to be a detective")
+        
+        if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
+            raise ValidationError(f"Cannot assign detective in {self.status} status")
+
+        self.detective = user
+        self.save(update_fields=['detective', 'updated_at'])
+
+        if self.sergeant:
+            self.status = self.Status.INVESTIGATION_BY_DETECTIVE
+            self.save(update_fields=['status', 'updated_at'])
+    
+        return self
+    
+    def assign_sergeant(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+            raise ValidationError("Only the case captain can assign a sergeant")
+        
+        if not user.has_perm('cases.can_be_sergeant'):
+            raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
+        
+        if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
+            raise ValidationError(f"Cannot assign sergeant in {self.status} status")
+        
+        self.sergeant = user
+        self.save(update_fields=['sergeant', 'updated_at'])
+
+        if self.detective:
+            self.status = self.Status.INVESTIGATION_BY_DETECTIVE
+            self.save(update_fields=['status', 'updated_at'])
+
+        return self
+    
+    def assign_captain(self, user, assigned_by):        
+        if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
+            raise ValidationError("You don't have permission to assign a captain")
+        
+        if not user.has_perm('cases.can_be_captain'):
+            raise ValidationError(f"User {user.username} is not qualified to be a captain")
+        
+        if self.status not in [self.Status.CREATED]:
+            raise ValidationError(f"Cannot assign captain in {self.status} status")
+        
+        self.captain = user
+        self.status = self.Status.UNDER_CAPTAIN_REVIEW
+        self.save(update_fields=['captain', 'status', 'updated_at'])
+        return self
+    
+    def is_detective_valid(self):
+        if self.detective:
+            return self.detective.has_perm('cases.can_be_detective')
+        return False
+    
+    def is_sergeant_valid(self):
+        if self.sergeant:
+            return self.sergeant.has_perm('cases.can_be_sergeant')
+        return False
+    
+    def is_captain_valid(self):
+        if self.captain:
+            return self.captain.has_perm('cases.can_be_captain')
+        return False
+
+    class Meta:
+        abstract = True
+        permissions = [
+            ("can_be_detective", "Can be assigned as detective to a case"),
+            ("can_be_sergeant", "Can be assigned as sergeant to a case"),
+            ("can_be_captain", "Can be assigned as captain to a case"),
+            ("assign_detective", "Can assign detective to case"),
+            ("assign_sergeant", "Can assign sergeant to case"),
+            ("assign_captain", "Can assign captain to case"),
+        ]
+
+    def __str__(self):
+        return f"Case {self.id}: {self.title} ({self.get_status_display()})"
+    
+
+class ComplaintCase(BaseCase):
+
+    complaint = models.OneToOneField(
+        'complaints.Complaint',
+        on_delete=models.PROTECT,
+        related_name='case',
+    )
+    
+    def __str__(self):
+        return f"Complaint Case #{self.id}: {self.title}"  
+    
+    def save(self, *args, **kwargs):
+        if not self.case_type:
+            self.case_type = self.CaseType.COMPLAINT
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def create_from_complaint(cls, complaint):
+
+        if complaint.status != complaint.Status.CASE_CREATED:
+            raise ValidationError("Complaint must be in CASE_CREATED status")
+        
+        if hasattr(complaint, 'case'):
+            raise ValidationError("This complaint already has a case")
+        
+        case = cls(
+            complaint=complaint,
+            title=f"Case from Complaint #{complaint.id}",
+            description=complaint.text,
+            location=complaint.location,
+            occurred_at=complaint.occurred_at,
+        )
+        
+        case.save()
+
+        case.complainants.add(complaint.submitter)
+
+        for complainant in complaint.complainants.all():
+            case.complainants.add(complainant)   
+
+        return case
+
+
+class CrimeSceneCase(BaseCase):
+    
+    reporting_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='reported_crime_scenes',
+    )
+    
+    witnesses = models.JSONField(
+        default=list,
+        blank=True,
+    )
+    
+    def save(self, *args, **kwargs):
+        if not self.case_type:
+            self.case_type = self.CaseType.CRIME_SCENE
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Crime Scene Case #{self.id}: {self.title}"
+    
+    class Meta:
+        verbose_name = "Crime Scene Case"
+        verbose_name_plural = "Crime Scene Cases"
+        permissions = [
+                ("approve_crime_scene", "Can approve crime scene case"), 
+        ]
