@@ -1,12 +1,28 @@
-import { Form, Input, Button, Card } from "antd";
+import { Form, Input, Button, Card, message } from "antd";
 import { UserOutlined, LockOutlined } from "@ant-design/icons";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { login } from "../../lib/api";
+import { useAuth } from "../../store/authStore";
+import { useState } from "react";
 
 export default function LoginPage() {
   const [form] = Form.useForm();
+  const navigate = useNavigate();
+  const { setAuth } = useAuth();
+  const [loading, setLoading] = useState(false);
 
-  const onFinish = (values: any) => {
-    console.log("Login submitted:", values);
+  const onFinish = async (values: { identifier: string; password: string }) => {
+    setLoading(true);
+    try {
+      const response = await login(values);
+      setAuth(response.access, response.user);
+      message.success("Login successful!");
+      navigate("/dashboard");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -56,7 +72,7 @@ export default function LoginPage() {
           </Form.Item>
 
           <Form.Item>
-            <Button type="primary" htmlType="submit" block size="large">
+            <Button type="primary" htmlType="submit" block size="large" loading={loading}>
               Log in
             </Button>
           </Form.Item>

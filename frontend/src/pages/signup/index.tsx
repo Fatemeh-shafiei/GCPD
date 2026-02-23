@@ -1,4 +1,4 @@
-import { Form, Input, Button, Card, Typography, Row, Col } from "antd";
+import { Form, Input, Button, Card, Typography, Row, Col, message } from "antd";
 import {
   UserOutlined,
   LockOutlined,
@@ -6,15 +6,44 @@ import {
   PhoneOutlined,
   IdcardOutlined,
 } from "@ant-design/icons";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { signup } from "../../lib/api";
+import { useState } from "react";
 
 const { Title } = Typography;
 
 export default function SignupPage() {
   const [form] = Form.useForm();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false)
 
-  const onFinish = (values: any) => {
-    console.log("Signup submitted:", values);
+  const onFinish = async (values: {
+    username: string;
+    firstName: string;
+    lastName: string;
+    nationalId: string;
+    email: string;
+    phone: string;
+    password: string;
+  }) => {
+    setLoading(true);
+    try {
+      await signup({
+        username: values.username,
+        first_name: values.firstName,
+        last_name: values.lastName,
+        national_id: values.nationalId,
+        email: values.email,
+        phone: values.phone,
+        password: values.password,
+      });
+      message.success("Registration successful! Please log in.");
+      navigate("/login");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "Registration failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -178,7 +207,7 @@ export default function SignupPage() {
           </Form.Item>
 
           <Form.Item>
-            <Button type="primary" htmlType="submit" block size="large">
+            <Button type="primary" htmlType="submit" block size="large" loading={loading}>
               Sign up
             </Button>
           </Form.Item>

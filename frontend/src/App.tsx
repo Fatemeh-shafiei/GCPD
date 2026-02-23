@@ -1,19 +1,19 @@
-import { BrowserRouter, Routes, Route } from "react-router";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import HomePage from "./pages/home";
 import LoginPage from "./pages/login";
 import SignupPage from "./pages/signup";
-import { Navigate } from "react-router";
 import AntProvider from "./providers/AntProvider";
+import { useAuth } from "./store/authStore";
 
 function App() {
-  const isAuthed = false; // TODO
+  const { isAuthenticated } = useAuth();
 
   return (
     <AntProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          {isAuthed ? (
+          {isAuthenticated ? (
             <Route path="/dashboard" element={<div>Dashboard</div>} />
           ) : (
             <>
