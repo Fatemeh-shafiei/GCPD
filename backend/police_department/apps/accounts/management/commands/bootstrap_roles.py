@@ -72,23 +72,6 @@ RBAC = {
 
         ],
     }
-    
-            "complaints.submit_complaint",
-            "complaints.edit_complaint",
-],
-    },
-    "Judge": {
-        "perms": [
-            "complaints.submit_complaint",
-            "complaints.edit_complaint",
-            ],
-    },
-    "Chief": {
-        "perms": [
-            "complaints.submit_complaint",
-            "complaints.edit_complaint",
-        ],
-    },
 }
 
 class Command(BaseCommand):
