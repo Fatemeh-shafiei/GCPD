@@ -302,9 +302,7 @@ class Suspect(models.Model):
         default=Status.UNDER_DETECTIVE_INVESTIGATION,
         verbose_name="Status",
     )
-    
-    # TODO: add or get wanted_score
-    
+        
     arrest_date = models.DateTimeField(
         null=True,
         blank=True,
@@ -352,3 +350,26 @@ class Suspect(models.Model):
 
     def __str__(self):
         return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
+    
+    # TODO : move to signal and add feild
+    @property
+    def wanted_score(self):
+        if self.status in [self.Status.WANTED, self.Status.INTENSE_WANTED]:
+            start_date = self.created_at
+            days_wanted = (timezone.now() - start_date).days
+
+        else:
+            days_wanted = 0
+        
+        return days_wanted * self.case.crime_level 
+    
+    @property
+    def reward_amount(self):
+        return self.wanted_score * 20_000_000
+    
+    def update_wanted_status(self):
+        if self.status == self.Status.WANTED:
+            days_wanted = (timezone.now() - self.created_at).days
+            if days_wanted >= 30:
+                self.status = self.Status.INTENSE_WANTED
+                self.save(update_fields=['status', 'updated_at'])
