@@ -1,5 +1,188 @@
+# evidence/models.py
 from django.db import models
+from django.conf import settings
+from django.core.exceptions import ValidationError
 
-# Create your models here.
-class Evidence(models.Model):
-    id = models.AutoField(primary_key=True)
+
+class EvidenceType(models.TextChoices):
+    """Type of evidence for polymorphic handling."""
+    TESTIMONY = "testimony", "Testimony"
+    BIOLOGICAL = "biological", "Biological"
+    VEHICLE = "vehicle", "Vehicle"
+    IDENTIFICATION = "identification", "Identification"
+    OTHER = "other", "Other"
+
+
+class BaseEvidence(models.Model):        
+    # Case this evidence belongs to. Store case PK; when cases app is installed you can
+    # add a ForeignKey to cases.Case and migrate, or resolve in app logic.
+    case = models.ForeignKey(
+        "cases.Case",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="evidence_set",
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    evidence_type = models.CharField(
+        max_length=20,
+        choices=EvidenceType.choices,
+        db_index=True,
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="evidence_verified",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    case_serial = models.CharField(max_length=100, blank=True)
+    class Meta:
+        abstract = True
+        ordering = ["-created_at"]
+        permissions = {('view_evidence', 'Can view evidence details'),
+                       ('add_evidence', 'Can add evidence'),}
+
+    def __str__(self):
+        return f"{self.get_evidence_type_display()}: {self.title}"
+
+
+class Evidence(BaseEvidence):
+    """
+    Concrete base evidence. Use this for generic evidence listing and FK from Case.
+    Subclasses add type-specific fields and set evidence_type accordingly.
+    """
+    class Meta(BaseEvidence.Meta):
+        abstract = False
+        db_table = "evidence_evidence"
+        verbose_name = "Evidence"
+        verbose_name_plural = "Evidence"
+
+
+class Testimony(Evidence):
+    """Witness or local testimony evidence."""
+    witness = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="testimonies_given",
+    )
+    transcript = models.TextField(blank=True)
+    media_files = models.JSONField(default=list, blank=True, help_text="List of media file URLs or paths")
+
+    class Meta(Evidence.Meta):
+        db_table = "evidence_testimony"
+        verbose_name = "Testimony"
+        verbose_name_plural = "Testimonies"
+
+    def save(self, *args, **kwargs):
+        self.evidence_type = EvidenceType.TESTIMONY
+        super().save(*args, **kwargs)
+
+
+class Biological(Evidence):
+    """Forensic/biological evidence (blood, hair, fingerprint, DNA, etc.)."""
+    class SampleType(models.TextChoices):
+        BLOOD = "blood", "Blood"
+        HAIR = "hair", "Hair"
+        FINGERPRINT = "fingerprint", "Fingerprint"
+        DNA = "dna", "DNA"
+        OTHER = "other", "Other"
+
+    sample_type = models.CharField(max_length=20, choices=SampleType.choices)
+    images = models.JSONField(default=list, blank=True, help_text="Optional image URLs")
+    dna_result = models.TextField(blank=True)
+    database_match = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="biological_evidence_matched",
+    )
+    coroner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="biological_evidence_coronered",
+    )
+
+    class Meta(Evidence.Meta):
+        db_table = "evidence_biological"
+        verbose_name = "Biological evidence"
+        verbose_name_plural = "Biological evidence"
+
+    def save(self, *args, **kwargs):
+        self.evidence_type = EvidenceType.BIOLOGICAL
+        super().save(*args, **kwargs)
+
+
+class Vehicle(Evidence):
+    """Vehicle-related evidence (plate or serial, model, color)."""
+    number = models.CharField(max_length=100, help_text="License plate or chassis/serial number")
+    is_license = models.BooleanField(
+        default=True,
+        help_text="True if number is a license plate; False if serial/chassis only",
+    )
+    model = models.CharField(max_length=120, blank=True)
+    color = models.CharField(max_length=60, blank=True)
+    images = models.JSONField(default=list, blank=True)
+
+    class Meta(Evidence.Meta):
+        db_table = "evidence_vehicle"
+        verbose_name = "Vehicle evidence"
+        verbose_name_plural = "Vehicle evidence"
+
+    def save(self, *args, **kwargs):
+        self.evidence_type = EvidenceType.VEHICLE
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        if self.is_license and not self.number.strip():
+            raise ValidationError({"number": "License number is required when is_license is True."})
+
+
+class Identification(Evidence):
+    """Identification document evidence (national_id, passport, etc.) as key-value pairs."""
+    class DocumentType(models.TextChoices):
+        NATIONAL_ID = "national_id", "National ID"
+        PASSPORT = "passport", "Passport"
+        DRIVER_LICENSE = "driver_license", "Driver license"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="identification_evidence_owned",
+    )
+    document_type = models.CharField(max_length=20, choices=DocumentType.choices)
+    key_values = models.JSONField(default=dict, blank=True, help_text="Document fields as key-value pairs")
+
+    class Meta(Evidence.Meta):
+        db_table = "evidence_identification"
+        verbose_name = "Identification evidence"
+        verbose_name_plural = "Identification evidence"
+
+    def save(self, *args, **kwargs):
+        self.evidence_type = EvidenceType.IDENTIFICATION
+        super().save(*args, **kwargs)
+
+
+class OtherEvidence(Evidence):
+    """Other evidence (title/description plus optional files)."""
+    files = models.JSONField(default=list, blank=True, help_text="List of file URLs or paths")
+
+    class Meta(Evidence.Meta):
+        db_table = "evidence_otherevidence"
+        verbose_name = "Other evidence"
+        verbose_name_plural = "Other evidence"
+
+    def save(self, *args, **kwargs):
+        self.evidence_type = EvidenceType.OTHER
+        super().save(*args, **kwargs)

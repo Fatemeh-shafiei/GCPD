@@ -13,12 +13,16 @@ RBAC = {
     },
     "Police Officer": {
         "perms": [
+           "evidence.view_evidence",
+            'evidence.add_evidence',
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
     },
     "Patrol Officer": {
         "perms": [
+            # "cases.view_case",
+           'evidence.add_evidence',
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
@@ -33,12 +37,42 @@ RBAC = {
     },
     "Detective": {
         "perms": [
+           "evidence.view_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
     },
     "Sergeant": {
         "perms": [
+            # "cases.approve_suspects",
+            'evidence.add_evidence',
+        ],
+    },
+    "Judge": {
+        "perms": [
+            'evidence.view_evidence',
+        ],
+    },
+    "Chief": {
+        "perms": [
+            'evidence.view_evidence',
+            'evidence.add_evidence',
+        ],
+    },
+    "Captain": {
+        "perms": [
+            "evidence.view_evidence",
+            'evidence.add_evidence',
+        ],
+    },
+    "Coroner": {
+        "perms": [
+            "evidence.view_evidence",
+            'evidence.add_evidence',
+
+        ],
+    }
+    
             "complaints.submit_complaint",
             "complaints.edit_complaint",
 ],
@@ -59,7 +93,6 @@ RBAC = {
 
 class Command(BaseCommand):
     help = "Create/update roles, groups, and assign permissions."
-
     @transaction.atomic
     def handle(self, *args, **options):
         for role_name, cfg in RBAC.items():
