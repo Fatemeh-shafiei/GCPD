@@ -460,11 +460,10 @@
 | id            | PK   | Unique identifier |
 | case_id       | FK   | → Case.id |
 | user_id       | FK   | → User.id |
-| status        | string | `identified` / `wanted` / `intense_wanted` / `arrested` / `released` / `convicted` / `acquitted` |
+| status        | string | - |
 | wanted_score  | integer | Computed wanted score |
 | arrest_date   | datetime | Optional |
-| release_date  | datetime | Optional |
-| danger_level  | integer | 1-4 |
+| crime_level  | integer | 1-4 |
 | notes         | text | Optional notes |
 | created_at    | datetime | Timestamp |
 | updated_at    | datetime | Timestamp |
@@ -473,7 +472,7 @@
 **Constraints:**
 - Unique per (`case_id`, `user_id`)  
 - `wanted_score` ≥ 0  
-- `danger_level` between 1-4  
+- `crime_level` between 1-4  
 
 ---
 

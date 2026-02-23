@@ -270,13 +270,17 @@ class CrimeSceneCase(BaseCase):
 class Suspect(models.Model):
     
     class Status(models.TextChoices):
-        IDENTIFIED = 'identified', 'Identified'
-        WANTED = 'wanted', 'Wanted'
-        INTENSE_WANTED = 'intense_wanted', 'Intense Wanted'
+        UNDER_DETECTIVE_INVESTIGATION = 'under_detective_investigation', 'Under investigation by detective'
+        INVESTIGATION_ACQUITTED = 'investigation_acquitted', 'Acquitted during investigation'
+        UNDER_SERGEANT_REVIEW = 'under_sergeant_review', 'Under sergeant review'
+        PENDING_ARREST = 'pending_arrest', 'Pending arrest'
+        INTENSE_WANTED = 'intense_wanted', 'Intensely wanted'
         ARRESTED = 'arrested', 'Arrested'
-        RELEASED = 'released', 'Released'
+        PENDING_INTERROGATION = 'pending_interrogation', 'Pending interrogation'
+        INTERROGATION_ACQUITTED = 'interrogation_acquitted', 'Acquitted during interrogation'
+        PRE_TRIAL = 'pre_trial', 'Pre-trial'
+        TRIAL_ACQUITTED = 'trial_acquitted', 'Acquitted in trial'
         CONVICTED = 'convicted', 'Convicted'
-        ACQUITTED = 'acquitted', 'Acquitted'
 
     case = models.ForeignKey(
         'cases.Case',
@@ -293,27 +297,20 @@ class Suspect(models.Model):
     )
     
     status = models.CharField(
-        max_length=20,
+        max_length=50,
         choices=Status.choices,
-        default=Status.IDENTIFIED,
+        default=Status.UNDER_DETECTIVE_INVESTIGATION,
         verbose_name="Status",
     )
     
     # TODO: add or get wanted_score
     
-    # arrest_date = models.DateTimeField(
-    #     null=True,
-    #     blank=True,
-    #     verbose_name="Arrest Date",
-    #     help_text="When the suspect was arrested"
-    # )
-    
-    # release_date = models.DateTimeField(
-    #     null=True,
-    #     blank=True,
-    #     verbose_name="Release Date",
-    #     help_text="When the suspect was released (bail/acquitted)"
-    # )
+    arrest_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Arrest Date",
+        help_text="When the suspect was arrested"
+    )
     
     crime_level = models.IntegerField(
         verbose_name="Criem Level",
@@ -345,7 +342,7 @@ class Suspect(models.Model):
     class Meta:
         verbose_name = "Suspect"
         verbose_name_plural = "Suspects"
-        unique_together = ['case', 'user']  # Each user once per case
+        unique_together = ['case', 'user']
         indexes = [
             models.Index(fields=['status']),
             # models.Index(fields=['wanted_score']),
