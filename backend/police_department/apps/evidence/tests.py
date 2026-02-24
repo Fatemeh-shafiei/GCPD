@@ -654,11 +654,151 @@ class EvidenceDetailSerializerTest(TestCase):
         
         self.client.force_authenticate(user=chief_user)
         url = reverse('evidence:evidence-detail', kwargs={'pk': evidence_to_delete.id})
-        
+
         response = self.client.delete(url)
-        
+
         print(f"\n=== Chief Delete Evidence Test ===")
         print(f"Status: {response.status_code}")
-        
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['message'], 'Evidence deleted successfully.')
+
+    def test_coroner_can_view_assigned_evidence(self):
+        """Test that coroner can view their assigned biological evidence."""
+        # Create a coroner user
+        coroner_user = User.objects.create_user(
+            username='coroner_test1',
+            email='coroner1@test.com',
+            password='testpass123',
+            phone='09123456701',
+            national_id='1234567801',
+            first_name='Coroner',
+            last_name='User',
+        )
+
+        # Create Coroner role with coroner_view_evidence permission
+        coroner_group, _ = Group.objects.get_or_create(name='Coroner')
+        coroner_role, _ = Role.objects.get_or_create(name='Coroner', defaults={'group': coroner_group})
+
+        coroner_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='coroner_view_evidence'
+        ).first()
+
+        coroner_group.permissions.set([coroner_perm] if coroner_perm else [])
+
+        coroner_user.main_role = coroner_role
+        coroner_user.save()
+        coroner_user.groups.add(coroner_role.group)
+
+        # Assign the biological evidence to the coroner
+        self.biological.coroner = coroner_user
+        self.biological.save()
+
+        # Get assigned evidence list
+        self.client.force_authenticate(user=coroner_user)
+        url = reverse('evidence:coroner-assigned')
+        response = self.client.get(url)
+
+        print(f"\n=== Coroner Assigned Evidence List Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['id'], self.biological.id)
+
+    def test_coroner_can_update_biological_evidence(self):
+        """Test that coroner can update their assigned biological evidence."""
+        coroner_user = User.objects.create_user(
+            username='coroner_test2',
+            email='coroner2@test.com',
+            password='testpass123',
+            phone='09123456702',
+            national_id='1234567802',
+        )
+
+        coroner_group, _ = Group.objects.get_or_create(name='Coroner')
+        coroner_role, _ = Role.objects.get_or_create(name='Coroner', defaults={'group': coroner_group})
+
+        coroner_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='coroner_view_evidence'
+        ).first()
+
+        coroner_group.permissions.set([coroner_perm] if coroner_perm else [])
+
+        coroner_user.main_role = coroner_role
+        coroner_user.save()
+        coroner_user.groups.add(coroner_role.group)
+
+        # Assign the biological evidence to the coroner
+        self.biological.coroner = coroner_user
+        self.biological.save()
+
+        # Update evidence
+        self.client.force_authenticate(user=coroner_user)
+        url = reverse('evidence:coroner-evidence-detail', kwargs={'pk': self.biological.id})
+
+        update_data = {
+            'coroner_notes': 'Sample analyzed. DNA matches suspect.',
+            'dna_result': 'Positive match',
+        }
+
+        response = self.client.patch(url, update_data, format='json')
+
+        print(f"\n=== Coroner Update Evidence Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['coroner_notes'], 'Sample analyzed. DNA matches suspect.')
+
+    def test_coroner_cannot_view_unassigned_evidence(self):
+        """Test that coroner cannot view biological evidence not assigned to them."""
+        coroner_user = User.objects.create_user(
+            username='coroner_test3',
+            email='coroner3@test.com',
+            password='testpass123',
+            phone='09123456703',
+            national_id='1234567803',
+        )
+
+        coroner_group, _ = Group.objects.get_or_create(name='Coroner')
+        coroner_role, _ = Role.objects.get_or_create(name='Coroner', defaults={'group': coroner_group})
+
+        coroner_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='coroner_view_evidence'
+        ).first()
+
+        coroner_group.permissions.set([coroner_perm] if coroner_perm else [])
+
+        coroner_user.main_role = coroner_role
+        coroner_user.save()
+        coroner_user.groups.add(coroner_role.group)
+
+        # Don't assign the evidence to this coroner
+        self.biological.coroner = self.captain  # Assigned to someone else
+        self.biological.save()
+
+        # Try to access evidence detail
+        self.client.force_authenticate(user=coroner_user)
+        url = reverse('evidence:coroner-evidence-detail', kwargs={'pk': self.biological.id})
+        response = self.client.get(url)
+
+        print(f"\n=== Coroner Unassigned Evidence Test ===")
+        print(f"Status: {response.status_code} (expected 404)")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_non_coroner_cannot_access_coroner_endpoints(self):
+        """Test that users without coroner permission cannot access coroner endpoints."""
+        self.client.force_authenticate(user=self.officer)
+        url = reverse('evidence:coroner-assigned')
+        response = self.client.get(url)
+
+        print(f"\n=== Non-Coroner Access Test ===")
+        print(f"Status: {response.status_code} (expected 403)")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

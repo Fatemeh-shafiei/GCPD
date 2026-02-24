@@ -75,7 +75,7 @@ RBAC = {
     },
     "Coroner": {
         "perms": [
-            # "evidence.coroner_view_evidence",
+            "evidence.coroner_view_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],

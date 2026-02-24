@@ -7,11 +7,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.permissions import HasPerm
-from .models import Evidence
+from .models import Evidence, Biological
 from .serializers import (
     EvidenceCreateSerializer,
     EvidenceDetailSerializer,
     EvidenceUpdateSerializer,
+    CoronerBiologicalEvidenceSerializer,
+    CoronerAssignedEvidenceSerializer,
 )
 
 
@@ -137,6 +139,87 @@ class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
     def perform_update(self, serializer):
         """
         Save the updated evidence.
+        """
+        serializer.save()
+
+
+# ------------------------
+# Coroner Evidence Views
+# ------------------------
+class CoronerAssignedEvidenceListView(generics.ListAPIView):
+    """
+    List all biological evidence assigned to the requesting coroner.
+    
+    Permission: Requires 'evidence.coroner_view_evidence' permission
+    """
+    serializer_class = CoronerAssignedEvidenceSerializer
+    permission_classes = [IsAuthenticated, HasPerm("evidence.coroner_view_evidence")]
+
+    def get_queryset(self):
+        """
+        Return biological evidence assigned to the requesting coroner.
+        """
+        user = self.request.user
+        return (
+            Biological.objects
+            .filter(coroner=user)
+            .select_related('case')
+            .order_by('-created_at')
+        )
+
+
+class CoronerEvidenceDetailView(generics.RetrieveUpdateAPIView):
+    """
+    Retrieve or update a specific biological evidence by ID.
+    
+    Permission requirements:
+    - User must have 'evidence.coroner_view_evidence' permission
+    - User must be assigned as the coroner for this evidence
+    """
+    serializer_class = CoronerBiologicalEvidenceSerializer
+    permission_classes = [IsAuthenticated, HasPerm("evidence.coroner_view_evidence")]
+
+    def get_queryset(self):
+        """
+        Return queryset of biological evidence with related data.
+        """
+        return (
+            Biological.objects
+            .select_related('case', 'coroner', 'database_match')
+        )
+
+    def get_object(self):
+        """
+        Get the biological evidence object, checking user permissions.
+        
+        User must be assigned as the coroner for this evidence.
+        """
+        user = self.request.user
+        evidence = get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
+
+        # Check if user is the assigned coroner
+        if evidence.coroner != user:
+            # Raise 404 to not leak information
+            raise get_object_or_404(Biological, pk=-1)
+
+        return evidence
+
+    def update(self, request, *args, **kwargs):
+        """
+        Update biological evidence and return appropriate response.
+        """
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        
+        # Return the updated evidence with full details
+        return Response(serializer.data)
+
+    def perform_update(self, serializer):
+        """
+        Save the updated biological evidence.
         """
         serializer.save()
 
