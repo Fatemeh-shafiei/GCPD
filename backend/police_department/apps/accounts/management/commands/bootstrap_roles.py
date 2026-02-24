@@ -58,14 +58,15 @@ RBAC = {
     },
     "Chief": {
         "perms": [
+            "evidence.authority_view_evidence",
+            "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
     },
     "Captain": {
         "perms": [
-            "evidence.authority_view_evidence",
-            "evidence.review_evidence",
+
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
