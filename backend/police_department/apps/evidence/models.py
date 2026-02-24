@@ -17,7 +17,7 @@ class BaseEvidence(models.Model):
     # Case this evidence belongs to. Store case PK; when cases app is installed you can
     # add a ForeignKey to cases.Case and migrate, or resolve in app logic.
     case = models.ForeignKey(
-        "cases.Case",
+        'cases.BaseCase',
         on_delete=models.CASCADE,
         null=True,
         blank=True,
@@ -43,18 +43,17 @@ class BaseEvidence(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
-        permissions = {('view_evidence', 'Can view evidence details'),
-                       ('add_evidence', 'Can add evidence'),}
+        permissions = [('review_evidence', 'Can view evidence details'), 
+                       ('submit_evidence', 'Can submit evidence'),
+                       ('authority_view_evidence', 'Can view evidence details'),
+                       ('edit_delete_evidence', 'Can edit evidence')]
 
     def __str__(self):
         return f"{self.get_evidence_type_display()}: {self.title}"
 
 
 class Evidence(BaseEvidence):
-    """
-    Concrete base evidence. Use this for generic evidence listing and FK from Case.
-    Subclasses add type-specific fields and set evidence_type accordingly.
-    """
+
     class Meta(BaseEvidence.Meta):
         abstract = False
         db_table = "evidence_evidence"
@@ -110,16 +109,27 @@ class Biological(Evidence):
         blank=True,
         related_name="biological_evidence_coronered",
     )
+    coroner_notes = models.TextField(blank=True, help_text="Additional notes added by coroner")
 
     class Meta(Evidence.Meta):
         db_table = "evidence_biological"
         verbose_name = "Biological evidence"
         verbose_name_plural = "Biological evidence"
+        permissions = [('coroner_view_evidence', 'Can view biological evidence details')]
 
     def save(self, *args, **kwargs):
         self.evidence_type = EvidenceType.BIOLOGICAL
         super().save(*args, **kwargs)
 
+    def assign_coroner(self, user):
+        if not user.has_perm("evidence.coroner_view_evidence"):
+            raise ValidationError("User does not have permission to assign coroner")
+        self.coroner = user
+        self.save(update_fields=["coroner"])
+        return self
+
+    def get_coroner(self):
+        return self.coroner
 
 class Vehicle(Evidence):
     """Vehicle-related evidence (plate or serial, model, color)."""

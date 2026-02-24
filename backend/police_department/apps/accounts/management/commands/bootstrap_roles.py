@@ -13,16 +13,18 @@ RBAC = {
     },
     "Police Officer": {
         "perms": [
-           "evidence.view_evidence",
-            'evidence.add_evidence',
+            "evidence.submit_evidence",
+            "evidence.review_evidence",
+            "evidence.edit_delete_evidence"
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
     },
     "Patrol Officer": {
         "perms": [
-            # "cases.view_case",
-           'evidence.add_evidence',
+            "evidence.submit_evidence",
+            "evidence.review_evidence",
+            "evidence.edit_delete_evidence"
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
@@ -37,39 +39,45 @@ RBAC = {
     },
     "Detective": {
         "perms": [
-           "evidence.view_evidence",
+            "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
     },
     "Sergeant": {
         "perms": [
-            # "cases.approve_suspects",
-            'evidence.add_evidence',
+           "evidence.review_evidence",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Judge": {
         "perms": [
-            'evidence.view_evidence',
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
+           
         ],
     },
     "Chief": {
         "perms": [
-            'evidence.view_evidence',
-            'evidence.add_evidence',
+            "evidence.authority_view_evidence",
+            "evidence.review_evidence",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Captain": {
         "perms": [
-            "evidence.view_evidence",
-            'evidence.add_evidence',
+
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     },
     "Coroner": {
         "perms": [
-            "evidence.view_evidence",
-            'evidence.add_evidence',
-
+            "evidence.coroner_view_evidence",
+            "complaints.submit_complaint",
+            "complaints.edit_complaint",
         ],
     }
 }
