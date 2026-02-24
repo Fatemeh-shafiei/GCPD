@@ -274,10 +274,6 @@ class CrimeSceneCase(BaseCase):
 class Suspect(models.Model):
 
     # TODO: Add permissions to Meta class
-
-    # TODO: Add wanted_score field back to model (for indexing)
-
-    # TODO: Create serializers.py with SuspectSerializer
     
     class Status(models.TextChoices):
         UNDER_DETECTIVE_INVESTIGATION = 'under_detective_investigation', 'Under investigation by detective'
@@ -347,29 +343,25 @@ class Suspect(models.Model):
         verbose_name="Updated At"
     )
 
+    wanted_score = models.IntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Wanted Score",
+        help_text="Calculated score for wanted list (updated via signal)"
+    )
+
     class Meta:
         verbose_name = "Suspect"
         verbose_name_plural = "Suspects"
         unique_together = ['case', 'user']
         indexes = [
             models.Index(fields=['status']),
-            # models.Index(fields=['wanted_score']),
+            models.Index(fields=['wanted_score']),
             models.Index(fields=['crime_level']),
         ]
 
     def __str__(self):
         return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
-    
-    @property
-    def wanted_score(self):
-        if self.status in [self.Status.WANTED, self.Status.INTENSE_WANTED]:
-            start_date = self.created_at
-            days_wanted = (timezone.now() - start_date).days
-
-        else:
-            days_wanted = 0
-        
-        return days_wanted * self.case.crime_level 
     
     @property
     def reward_amount(self):
