@@ -13,12 +13,6 @@ class BaseCase(models.Model):
         Need methods for:
             - add_complainant (with role-based permissions)
             - remove_complainant
-            - verify_complainant (for cadet in ComplaintCase)
-
-    Add update option for detective, sergent, captain
-
-    Add update option for location, occurred_at
-
     """
 
     """
@@ -35,10 +29,6 @@ class BaseCase(models.Model):
     OPTIONAL TODO 
     
     Add is_active flag for soft delete
-
-    Add status history
-
-    Add created_by 
 
     Add hard assign
 
@@ -108,6 +98,13 @@ class BaseCase(models.Model):
         max_length=20,
         choices=CaseType.choices,
         verbose_name="Case Type"
+    )
+
+    status_history = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Status History",
+        help_text="JSON array tracking all status changes with timestamps"
     )
 
     def assign_detective(self, user, assigned_by):        
@@ -221,16 +218,54 @@ class BaseCase(models.Model):
             ("assign_detective", "Can assign detective to case"),
             ("assign_sergeant", "Can assign sergeant to case"),
             ("assign_captain", "Can assign captain to case"),
+            ("view_case_history", "Can view case status history"),
         ]
 
     def __str__(self):
         return f"Case {self.id}: {self.title} ({self.get_status_display()})"
+
+    def add_status_history(self, old_status, new_status):
+        history_entry = {
+            'old_status': old_status,
+            'new_status': new_status,
+            'changed_at': timezone.now().isoformat(),
+        }
+        
+        if not self.status_history:
+            self.status_history = []
+        
+        self.status_history.append(history_entry)
     
+    def get_status_history(self):
+        if not self.status_history:
+            return []
+        
+        history = []
+        for entry in self.status_history:
+            history.append({
+                'from': entry.get('old_status'),
+                'to': entry.get('new_status'),
+                'at': entry.get('changed_at'),
+            })
+        return history
+
     def save(self, *args, **kwargs):
         if self.__class__ == BaseCase:
             raise ValidationError("Cannot create BaseCase directly. Use ComplaintCase or CrimeSceneCase.")
+        
+        if self.pk:
+            try:
+                old_instance = self.__class__.objects.get(pk=self.pk)
+                if old_instance.status != self.status:
+                    self.add_status_history(
+                        old_status=old_instance.status,
+                        new_status=self.status,
+                    )
+            except self.__class__.DoesNotExist:
+                pass
+        
         super().save(*args, **kwargs)
-    
+        
 
 class ComplaintCase(BaseCase):
 
@@ -341,6 +376,13 @@ class Suspect(models.Model):
         default=Status.UNDER_DETECTIVE_INVESTIGATION,
         verbose_name="Status",
     )
+
+    status_history = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Status History",
+        help_text="JSON array tracking all status changes with timestamps"
+    )
         
     arrest_date = models.DateTimeField(
         null=True,
@@ -383,29 +425,31 @@ class Suspect(models.Model):
         help_text="Calculated score for wanted list (updated via signal)"
     )
 
-class Meta:
-    verbose_name = "Suspect"
-    verbose_name_plural = "Suspects"
-    unique_together = ['case', 'user']
-    indexes = [
-        models.Index(fields=['status']),
-        models.Index(fields=['wanted_score']),
-        models.Index(fields=['crime_level']),
-    ]
-    permissions = [
-        # View permissions
-        ("view_suspects", "Can view suspects list"),
-        ("view_suspect_details", "Can view suspect details"),
-        
-        # Add/Edit permissions
-        ("add_suspect_to_case", "Can add suspect to case"),
-        ("edit_suspect_info", "Can edit suspect information"),
-        
-        # Status change permissions
-        ("decide_investigation", "Can decide investigation outcome (acquit or send to sergeant)"),
-        ("mark_suspect_wanted", "Can mark suspect as wanted"),
-        ("mark_suspect_arrested", "Can mark suspect as arrested"),
-    ]
+    class Meta:
+        verbose_name = "Suspect"
+        verbose_name_plural = "Suspects"
+        unique_together = ['case', 'user']
+        indexes = [
+            models.Index(fields=['status']),
+            models.Index(fields=['wanted_score']),
+            models.Index(fields=['crime_level']),
+        ]
+        permissions = [
+            # View permissions
+            ("view_suspects", "Can view suspects list"),
+            ("view_suspect_details", "Can view suspect details"),
+            ("view_suspect_history", "Can view suspect status history"),
+            
+            # Add/Edit permissions
+            ("add_suspect_to_case", "Can add suspect to case"),
+            ("edit_suspect_info", "Can edit suspect information"),
+            
+            # Status change permissions
+            ("decide_investigation", "Can decide investigation outcome (acquit or send to sergeant)"),
+            ("mark_suspect_wanted", "Can mark suspect as wanted"),
+            ("mark_suspect_arrested", "Can mark suspect as arrested"),
+            
+        ]
 
     def __str__(self):
         return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
@@ -439,14 +483,48 @@ class Meta:
         if new_status not in valid_transitions.get(self.status, []):
             raise ValidationError(f"Cannot transition from {self.get_status_display()} to {dict(self.Status.choices)[new_status]}")
         
+        self.add_status_history(
+                        old_status=self.status,
+                        new_status=new_status,
+
+                    )
+
         self.status = new_status
         
         if new_status == self.Status.ARRESTED:
             self.arrest_date = timezone.now()
 
         self.save(update_fields=['status', 'updated_at'] + [k for k in kwargs if hasattr(self, k)])
+
         
         return self
+    
+    def add_status_history(self, old_status, new_status):
+        history_entry = {
+            'old_status': old_status,
+            'new_status': new_status,
+            'changed_at': timezone.now().isoformat(),
+        }
+        
+        if not self.status_history:
+            self.status_history = []
+        
+        self.status_history.append(history_entry)
+        
+    def get_status_history(self):
+        if not self.status_history:
+            return []
+        
+        history = []
+        for entry in self.status_history:
+            history.append({
+                'from': entry.get('old_status'),
+                'to': entry.get('new_status'),
+                'at': entry.get('changed_at'),
+                'by': entry.get('changed_by'),
+                'notes': entry.get('notes', '')
+            })
+        return history
 
 
     def clean(self):
