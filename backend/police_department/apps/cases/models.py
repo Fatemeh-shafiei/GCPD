@@ -272,8 +272,6 @@ class CrimeSceneCase(BaseCase):
 
 
 class Suspect(models.Model):
-
-    # TODO: Add permissions to Meta class
     
     class Status(models.TextChoices):
         UNDER_DETECTIVE_INVESTIGATION = 'under_detective_investigation', 'Under investigation by detective'
@@ -350,15 +348,29 @@ class Suspect(models.Model):
         help_text="Calculated score for wanted list (updated via signal)"
     )
 
-    class Meta:
-        verbose_name = "Suspect"
-        verbose_name_plural = "Suspects"
-        unique_together = ['case', 'user']
-        indexes = [
-            models.Index(fields=['status']),
-            models.Index(fields=['wanted_score']),
-            models.Index(fields=['crime_level']),
-        ]
+class Meta:
+    verbose_name = "Suspect"
+    verbose_name_plural = "Suspects"
+    unique_together = ['case', 'user']
+    indexes = [
+        models.Index(fields=['status']),
+        models.Index(fields=['wanted_score']),
+        models.Index(fields=['crime_level']),
+    ]
+    permissions = [
+        # View permissions
+        ("view_suspects", "Can view suspects list"),
+        ("view_suspect_details", "Can view suspect details"),
+        
+        # Add/Edit permissions
+        ("add_suspect_to_case", "Can add suspect to case"),
+        ("edit_suspect_info", "Can edit suspect information"),
+        
+        # Status change permissions
+        ("decide_investigation", "Can decide investigation outcome (acquit or send to sergeant)"),
+        ("mark_suspect_wanted", "Can mark suspect as wanted"),
+        ("mark_suspect_arrested", "Can mark suspect as arrested"),
+    ]
 
     def __str__(self):
         return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
