@@ -12,7 +12,7 @@ from .models import (
     OtherEvidence,
 )
 from apps.cases.models import BaseCase
-from apps.cases.utils import get_cases_visible_to_user
+from apps.cases.utils import get_cases_visible_to_user, is_case_visible_to_user
 from drf_spectacular.utils import extend_schema_field
 
 
@@ -383,6 +383,57 @@ class EvidenceDeleteSerializer(serializers.Serializer):
     Permission checks are handled in the view.
     """
     pass
+
+
+# ------------------------
+# Coroner serializer for biological evidence
+# ------------------------
+class CoronerBiologicalEvidenceSerializer(serializers.ModelSerializer):
+    """
+    Serializer for coroner to view and update biological evidence.
+    Allows updating coroner_notes and other biological-specific fields.
+    """
+    case_title = serializers.CharField(source='case.title', read_only=True)
+    case_location = serializers.CharField(source='case.location', read_only=True)
+    
+    class Meta:
+        model = Biological
+        fields = [
+            'id', 'case', 'case_title', 'case_location',
+            'title', 'description', 'sample_type', 'images',
+            'dna_result', 'database_match', 'coroner', 'coroner_notes',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['case', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        if request and hasattr(request, "user"):
+            user = request.user
+            # Check if user is a coroner or has coroner permission
+            if not user.has_perm("evidence.coroner_view_evidence"):
+                raise serializers.ValidationError(
+                    "You don't have permission to update biological evidence as a coroner."
+                )
+        return attrs
+
+
+# ------------------------
+# Coroner's assigned evidence list serializer
+# ------------------------
+class CoronerAssignedEvidenceSerializer(serializers.ModelSerializer):
+    """
+    Serializer for listing biological evidence assigned to a coroner.
+    """
+    case_title = serializers.CharField(source='case.title', read_only=True)
+    sample_type_display = serializers.CharField(source='get_sample_type_display', read_only=True)
+    
+    class Meta:
+        model = Biological
+        fields = [
+            'id', 'title', 'description', 'sample_type', 'sample_type_display',
+            'case', 'case_title', 'coroner', 'created_at', 'updated_at'
+        ]
 
 
 class BiologicalEvidenceApproveSerializer(serializers.ModelSerializer):

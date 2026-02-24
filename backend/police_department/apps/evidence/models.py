@@ -109,6 +109,7 @@ class Biological(Evidence):
         blank=True,
         related_name="biological_evidence_coronered",
     )
+    coroner_notes = models.TextField(blank=True, help_text="Additional notes added by coroner")
 
     class Meta(Evidence.Meta):
         db_table = "evidence_biological"
