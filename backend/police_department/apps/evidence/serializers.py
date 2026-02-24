@@ -12,6 +12,9 @@ from .models import (
     OtherEvidence,
 )
 from apps.cases.models import BaseCase
+from apps.cases.utils import get_cases_visible_to_user
+from drf_spectacular.utils import extend_schema_field
+
 
 
 # -----------------------
@@ -35,8 +38,9 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.DictField())
     def get_details(self, obj):
-        # With multi-table inheritance, obj might already be a child instance
+           # With multi-table inheritance, obj might already be a child instance
         # but often you query Evidence and need downcasting:
         # simplest: try attribute access via reverse one-to-one-like relation names
         # NOTE: these names depend on Django's inheritance; a child has parent ptr,
@@ -339,3 +343,50 @@ class EvidenceCreateSerializer(serializers.Serializer):
             return obj
 
         raise serializers.ValidationError({"evidence_type": "Unsupported evidence_type."})
+
+
+# ------------------------
+# Update serializer (PATCH/PUT)
+# ------------------------
+class EvidenceUpdateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for updating evidence.
+    Only allows updating common fields (title, description).
+    Type-specific fields should be updated via their respective serializers.
+    """
+    class Meta:
+        model = Evidence
+        fields = ["title", "description"]
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        if request and hasattr(request, "user"):
+            user = request.user
+            # Only users with authority or those related to the case can update
+            if not user.has_perm("evidence.authority_view_evidence"):
+                if self.instance and self.instance.case:
+                    from apps.cases.utils import get_cases_visible_to_user
+                    visible_cases = get_cases_visible_to_user(user)
+                    if not visible_cases.filter(pk=self.instance.case.pk).exists():
+                        raise serializers.ValidationError(
+                            "You don't have permission to update this evidence."
+                        )
+        return attrs
+
+
+# ------------------------
+# Delete serializer (placeholder for permission checks)
+# ------------------------
+class EvidenceDeleteSerializer(serializers.Serializer):
+    """
+    Placeholder serializer for delete operations.
+    Permission checks are handled in the view.
+    """
+    pass
+
+
+class BiologicalEvidenceApproveSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Biological
+        fields = ['title', 'description', '']
