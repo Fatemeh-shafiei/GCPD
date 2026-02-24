@@ -5,6 +5,27 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 
+class BaseCaseManager(models.Manager):
+    """Custom manager for BaseCase with visibility filtering."""
+    
+    def visible_to(self, user):
+        """
+        Returns a queryset of cases visible to the given user.
+        
+        A case is visible to users who are:
+        - captain, sergeant, detective, police_officer, or patrol_officer on the case
+        - a complainant on the case
+        """
+        return self.filter(
+            Q(captain=user) |
+            Q(sergeant=user) |
+            Q(detective=user) |
+            Q(police_officer=user) |
+            Q(patrol_officer=user) |
+            Q(complainants=user)
+        ).distinct()
+
+
 class BaseCase(models.Model):
     
     """
@@ -126,15 +147,9 @@ class BaseCase(models.Model):
         choices=CaseType.choices,
         verbose_name="Case Type"
     )
-    def visible_to(self, user):
-            return self.filter(
-                Q(captain=user) |
-                Q(sergeant=user) |
-                Q(detective=user) |
-                Q(police_officer=user) |
-                Q(patrol_officer=user) |
-                Q(complainants=user)
-            ).distinct()
+
+    # Custom manager for visibility filtering
+    objects = BaseCaseManager()
 
     def assign_detective(self, user, assigned_by):        
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign

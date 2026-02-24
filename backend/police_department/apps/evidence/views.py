@@ -34,44 +34,38 @@ class EvidenceListByCaseView(generics.ListAPIView):
         case_id = self.kwargs["case_id"]
         user = self.request.user
 
+        # Get the case and check if user has access
+        case = get_object_or_404(BaseCase.objects.visible_to(user), pk=case_id)
+
+        # Return evidence for this case
         qs = (
             Evidence.objects
-            .filter(case_id=case_id)
+            .filter(case=case)
             .select_related("biological", "testimony", "vehicle", "identification", "otherevidence")
         )
 
-        if user.has_perm("evidence.authority_view_evidence"):
-            return qs
-
-        return qs.filter(case__in=BaseCase.objects.visible_to(user))
+        return qs
 
 
 
-# class EvidenceDetailView(generics.RetrieveUpdateAPIView):
-#     queryset = Evidence.objects.all()
+class EvidenceDetailView(generics.RetrieveUpdateAPIView):
+    queryset = Evidence.objects.all()
 
-#     def get_permissions(self):
-#         if self.request.method == "GET":
-#             return [IsAuthenticated(), CanViewEvidence()]
-#         if self.request.method == "PATCH":
-#             return [IsAuthenticated(), CanPatchEvidence()]
-#         return [IsAuthenticated()]
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            user = self.request.user
+            obj = getattr(self, "_obj_cache", None)
+            if obj is None:
+                obj = self.get_object()
+                self._obj_cache = obj
 
-#     def get_serializer_class(self):
-#         if self.request.method == "PATCH":
-#             user = self.request.user
-#             obj = getattr(self, "_obj_cache", None)
-#             if obj is None:
-#                 obj = self.get_object()
-#                 self._obj_cache = obj
+            # officer patches base evidence fields
+            if user.has_perm("evidence.officer_view_evidence"):
+                return EvidenceOfficerPatchSerializer
 
-#             # officer patches base evidence fields
-#             if user.has_perm("evidence.officer_view_evidence"):
-#                 return EvidenceOfficerPatchSerializer
+            # coroner patches biological results only
+            if user.has_perm("evidence.coroner_view_evidence"):
+                return BiologicalCoronerPatchSerializer
 
-#             # coroner patches biological results only
-#             if user.has_perm("evidence.coroner_view_evidence"):
-#                 return BiologicalCoronerPatchSerializer
-
-#         return EvidenceDetailSerializer
+        return EvidenceDetailSerializer
 
