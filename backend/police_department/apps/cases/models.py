@@ -179,7 +179,6 @@ class BaseCase(models.Model):
         return False
 
     class Meta:
-        abstract = True
         permissions = [
             ("can_be_detective", "Can be assigned as detective to a case"),
             ("can_be_sergeant", "Can be assigned as sergeant to a case"),
@@ -191,8 +190,11 @@ class BaseCase(models.Model):
 
     def __str__(self):
         return f"Case {self.id}: {self.title} ({self.get_status_display()})"
-    
 
+class Case(BaseCase):
+    class Meta:
+        proxy = True
+        
 class ComplaintCase(BaseCase):
 
     complaint = models.OneToOneField(
