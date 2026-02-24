@@ -11,7 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
-import environ
+import environ 
 import os
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 env = environ.Env(
@@ -174,3 +174,21 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Celery Configuration
+CELERY_BROKER_URL = 'redis://localhost:6379/0' 
+CELERY_RESULT_BACKEND = 'redis://localhost:63379/0' 
+
+CELERY_TIMEZONE = 'Asia/Tehran'  
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60
+
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    'update-wanted-every-24-hours': {
+        'task': 'apps.cases.tasks.update_wanted_status_and_score', 
+        'schedule': crontab(hour=0, minute=0),
+        # 'schedule': crontab()  for test
+    },
+}
