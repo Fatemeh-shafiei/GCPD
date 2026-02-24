@@ -2,7 +2,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from complaints.models import Complaint
 
-
+# TODO: check validation in signal
 @receiver(post_save, sender=Complaint)
 def create_case_from_approved_complaint(sender, instance, **kwargs):
     from .models import ComplaintCase 

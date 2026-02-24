@@ -3,7 +3,6 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True) 
@@ -83,6 +82,59 @@ class BaseCase(models.Model):
         verbose_name="Is Public",
         help_text="If True, case information (title, description, id) is visible to the public"
     )
+
+    police_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name='%(class)s_as_police_officer',
+        blank=True,
+        null=True,
+    )
+
+    patrol_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name='%(class)s_as_patrol_officer',
+        blank=True,
+        null=True,
+    )
+
+    def get_related_officers(self):
+        return {
+            "police_officer": self.police_officer,
+            "patrol_officer": self.patrol_officer,
+            "detective": self.detective,
+            "sergeant": self.sergeant,
+            "captain": self.captain,
+    }
+
+    def assign_police_officer(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.detective:
+            raise ValidationError("Only the case detective can assign a police officer")
+        
+        if not user.has_perm('cases.can_be_police_officer'):
+            raise ValidationError(f"User {user.username} is not qualified to be a police officer")
+    
+        if self.status != self.Status.INVESTIGATION_BY_DETECTIVE:
+            raise ValidationError(f"Cannot assign police officer in {self.status} status")
+        
+        self.police_officer = user
+        self.save(update_fields=['police_officer', 'updated_at'])
+        return self
+
+
+    def assign_patrol_officer(self, user, assigned_by):        
+        if not assigned_by or assigned_by != self.detective:
+            raise ValidationError("Only the case detective can assign a patrol officer")
+        
+        if not user.has_perm('cases.can_be_patrol_officer'):
+            raise ValidationError(f"User {user.username} is not qualified to be a patrol officer")
+        
+        if self.status != self.Status.INVESTIGATION_BY_DETECTIVE:
+            raise ValidationError(f"Cannot assign patrol officer in {self.status} status")
+        
+        self.patrol_officer = user
+        self.save(update_fields=['patrol_officer', 'updated_at'])
+        return self
+
 
     def assign_detective(self, user, assigned_by):        
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
@@ -187,6 +239,16 @@ class BaseCase(models.Model):
             return self.captain.has_perm('cases.can_be_captain')
         return False
     
+    def is_police_officer_valid(self):
+        if self.police_officer:
+            return self.police_officer.has_perm('cases.can_be_police_officer')
+        return False
+
+    def is_patrol_officer_valid(self):
+        if self.patrol_officer:
+            return self.patrol_officer.has_perm('cases.can_be_patrol_officer')
+        return False
+    
     def set_public(self, is_public, changed_by=None):
         if changed_by and not changed_by.has_perm('cases.change_case_public_status'):
             raise ValidationError("You don't have permission to change public status")
@@ -205,6 +267,8 @@ class BaseCase(models.Model):
             ("assign_captain", "Can assign captain to case"),
             ("view_case_history", "Can view case status history"),
             ("change_case_public_status", "Can change case public status"),
+            ("can_be_police_officer", "Can be assigned as police officer"),
+            ("can_be_patrol_officer", "Can be assigned as patrol officer"),
         ]
 
     def __str__(self):
