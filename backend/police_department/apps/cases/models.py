@@ -1,7 +1,29 @@
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+
+
+class BaseCaseManager(models.Manager):
+    """Custom manager for BaseCase with visibility filtering."""
+    
+    def visible_to(self, user):
+        """
+        Returns a queryset of cases visible to the given user.
+        
+        A case is visible to users who are:
+        - captain, sergeant, detective, police_officer, or patrol_officer on the case
+        - a complainant on the case
+        """
+        return self.filter(
+            Q(captain=user) |
+            Q(sergeant=user) |
+            Q(detective=user) |
+            Q(police_officer=user) |
+            Q(patrol_officer=user) |
+            Q(complainants=user)
+        ).distinct()
 
 
 class BaseCase(models.Model):
@@ -81,6 +103,22 @@ class BaseCase(models.Model):
         blank=True,
     )
 
+    police_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='%(class)s_as_police_officer',
+        blank=True,
+        null=True,
+    )
+
+    patrol_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='%(class)s_as_patrol_officer',
+        blank=True,
+        null=True,
+    )
+
     class Status(models.TextChoices):
         CREATED = 'created', 'Created'
         UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
@@ -109,6 +147,8 @@ class BaseCase(models.Model):
         choices=CaseType.choices,
         verbose_name="Case Type"
     )
+
+    objects = BaseCaseManager()
 
     def assign_detective(self, user, assigned_by):        
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
@@ -179,7 +219,6 @@ class BaseCase(models.Model):
         return False
 
     class Meta:
-        abstract = True
         permissions = [
             ("can_be_detective", "Can be assigned as detective to a case"),
             ("can_be_sergeant", "Can be assigned as sergeant to a case"),
@@ -191,8 +230,11 @@ class BaseCase(models.Model):
 
     def __str__(self):
         return f"Case {self.id}: {self.title} ({self.get_status_display()})"
-    
 
+class Case(BaseCase):
+    class Meta:
+        proxy = True
+        
 class ComplaintCase(BaseCase):
 
     complaint = models.OneToOneField(

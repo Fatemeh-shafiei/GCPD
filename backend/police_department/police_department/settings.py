@@ -60,9 +60,11 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "drf_spectacular",
+    "django_filters",
     "apps.accounts",
     "apps.complaints",
     "apps.evidence",
+    "apps.cases",
 ]
 SPECTACULAR_SETTINGS = {
     "TITLE": "Achareh API",
