@@ -5,35 +5,6 @@ from django.utils import timezone
 
 
 class BaseCase(models.Model):
-    
-    """
-    CRITICAL TODO 
-
-    Add validation for complainant management workflow
-        Need methods for:
-            - add_complainant (with role-based permissions)
-            - remove_complainant
-    """
-
-    """
-    ENHANCEMENT TODO 
-
-    Add case_number field for public identification
-        Cases should have a human-readable number (e.g., "CASE-2025-0001")
-        This is different from auto-increment ID
-
-    
-    """
-
-    """
-    OPTIONAL TODO 
-    
-    Add is_active flag for soft delete
-
-    Add hard assign
-
-    """
-
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True) 
     location = models.CharField(max_length=255)
@@ -105,6 +76,12 @@ class BaseCase(models.Model):
         blank=True,
         verbose_name="Status History",
         help_text="JSON array tracking all status changes with timestamps"
+    )
+
+    is_public = models.BooleanField(
+        default=True,
+        verbose_name="Is Public",
+        help_text="If True, case information (title, description, id) is visible to the public"
     )
 
     def assign_detective(self, user, assigned_by):        
@@ -209,6 +186,14 @@ class BaseCase(models.Model):
         if self.captain:
             return self.captain.has_perm('cases.can_be_captain')
         return False
+    
+    def set_public(self, is_public, changed_by=None):
+        if changed_by and not changed_by.has_perm('cases.change_case_public_status'):
+            raise ValidationError("You don't have permission to change public status")
+        
+        self.is_public = is_public
+        self.save(update_fields=['is_public', 'updated_at'])
+        return self
 
     class Meta:
         permissions = [
@@ -219,6 +204,7 @@ class BaseCase(models.Model):
             ("assign_sergeant", "Can assign sergeant to case"),
             ("assign_captain", "Can assign captain to case"),
             ("view_case_history", "Can view case status history"),
+            ("change_case_public_status", "Can change case public status"),
         ]
 
     def __str__(self):
@@ -339,8 +325,6 @@ class CrimeSceneCase(BaseCase):
         ]
 
 
-
-
 class Suspect(models.Model):
     
     class Status(models.TextChoices):
@@ -392,7 +376,7 @@ class Suspect(models.Model):
     )
     
     crime_level = models.IntegerField(
-        verbose_name="Criem Level",
+        verbose_name="Crime Level",
         help_text="1-4 based on crime level"
     )
     
@@ -541,3 +525,147 @@ class Suspect(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean() 
         super().save(*args, **kwargs) 
+
+
+# cases/models/complainant_request.py
+from django.db import models
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+
+class ComplainantRequest(models.Model):
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
+
+    case = models.ForeignKey(
+        BaseCase,  
+        on_delete=models.CASCADE,
+        related_name='complainant_requests',
+        verbose_name="Case"
+    )
+    
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='complainant_requests',
+        verbose_name="Requester"
+    )
+    
+    reason = models.TextField(
+        verbose_name="Reason",
+        help_text="Why you should be added as complainant"
+    )
+    
+    
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+        verbose_name="Status"
+    )
+    
+    assigned_cadet = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_complainant_requests',
+        verbose_name="Assigned Cadet",
+        help_text="Cadet reviewing this request"
+    )
+
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Reviewed At"
+    )
+    
+    rejection_reason = models.TextField(
+        blank=True,
+        verbose_name="Rejection Reason"
+    )
+    
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Created At"
+    )
+
+    class Meta:
+        verbose_name = "Complainant Request"
+        verbose_name_plural = "Complainant Requests"
+        permissions = [
+            ("review_complainant_request", "Can review complainant requests"),
+        ]
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Request by {self.requester.username} for case {self.case.id}"
+
+    def assign_to_cadet(self, cadet):
+        if not cadet.has_perm('cases.review_complainant_request'):
+            raise ValidationError("User does not have permission to review requests")
+        self.assigned_cadet = cadet
+        self.save(update_fields=['assigned_cadet'])
+
+    def approve(self, reviewer):
+        if self.status != self.Status.PENDING:
+            raise ValidationError("Only pending requests can be approved")
+        
+        self.case.complainants.add(self.requester)
+        self.reviewed_by = reviewer  
+        self.status = self.Status.APPROVED
+        self.reviewed_by = reviewer
+        self.reviewed_at = timezone.now()
+        self.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+
+    def reject(self, reviewer, reason):
+        if self.status != self.Status.PENDING:
+            raise ValidationError("Only pending requests can be rejected")
+        
+        self.status = self.Status.REJECTED
+        self.reviewed_by = reviewer
+        self.reviewed_at = timezone.now()
+        self.rejection_reason = reason
+        self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'rejection_reason'])
+
+
+    def clean(self):
+        errors = {}
+        
+        if not self.pk:
+            if not self.case.is_public:
+                errors['case'] = "Cannot request to non-public case"
+            
+            if self.case.complainants.filter(id=self.requester.id).exists():
+                errors['requester'] = "You are already a complainant in this case"
+            
+            existing = ComplainantRequest.objects.filter(
+                case=self.case,
+                requester=self.requester,
+                status=self.Status.PENDING
+            ).exclude(pk=self.pk).exists()
+            
+            if existing:
+                errors['requester'] = "You already have a pending request for this case"
+        
+        if errors:
+            raise ValidationError(errors)
+    
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+    
+    @classmethod
+    def create_request(cls, case, requester, reason):
+        request = cls(
+            case=case,
+            requester=requester,
+            reason=reason,
+        )
+        request.save()
+        return request
