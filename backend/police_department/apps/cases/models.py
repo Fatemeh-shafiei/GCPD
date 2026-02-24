@@ -3,6 +3,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+# TODO: cannot transition if ... is null
+
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True) 
@@ -13,7 +15,7 @@ class BaseCase(models.Model):
 
     detective = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name='%(class)s_as_detective',
@@ -21,7 +23,7 @@ class BaseCase(models.Model):
 
     sergeant = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name='%(class)s_as_sergeant',
@@ -29,7 +31,7 @@ class BaseCase(models.Model):
     
     captain = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name='%(class)s_as_captain',
@@ -85,6 +87,7 @@ class BaseCase(models.Model):
 
     police_officer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
         related_name='%(class)s_as_police_officer',
         blank=True,
         null=True,
@@ -92,19 +95,11 @@ class BaseCase(models.Model):
 
     patrol_officer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
         related_name='%(class)s_as_patrol_officer',
         blank=True,
         null=True,
     )
-
-    def get_related_officers(self):
-        return {
-            "police_officer": self.police_officer,
-            "patrol_officer": self.patrol_officer,
-            "detective": self.detective,
-            "sergeant": self.sergeant,
-            "captain": self.captain,
-    }
 
     def assign_police_officer(self, user, assigned_by):        
         if not assigned_by or assigned_by != self.detective:
@@ -331,11 +326,15 @@ class ComplaintCase(BaseCase):
     def save(self, *args, **kwargs):
         if not self.case_type:
             self.case_type = self.CaseType.COMPLAINT
+            
+        if not self.pk and not kwargs.get('force_insert'):
+            raise ValidationError("Complaint Case can only be created via create_from_complaint method")
+            
         super().save(*args, **kwargs)
+
 
     @classmethod
     def create_from_complaint(cls, complaint):
-
         if complaint.status != complaint.Status.CASE_CREATED:
             raise ValidationError("Complaint must be in CASE_CREATED status")
         
@@ -350,10 +349,9 @@ class ComplaintCase(BaseCase):
             occurred_at=complaint.occurred_at,
         )
         
-        case.save()
+        case.save(force_insert=True)  
 
         case.complainants.add(complaint.submitter)
-
         for complainant in complaint.complainants.all():
             case.complainants.add(complainant)   
 
@@ -513,7 +511,7 @@ class Suspect(models.Model):
                 self.transition_to(self.Status.INTENSE_WANTED)
 
 
-    def transition_to(self, new_status, **kwargs):
+    def transition_to(self, new_status):
         valid_transitions = {
             self.Status.UNDER_DETECTIVE_INVESTIGATION: [self.Status.INVESTIGATION_ACQUITTED, self.Status.UNDER_SERGEANT_REVIEW],
             self.Status.INTERROGATION_ACQUITTED: [],    # Final state
@@ -542,7 +540,7 @@ class Suspect(models.Model):
         if new_status == self.Status.ARRESTED:
             self.arrest_date = timezone.now()
 
-        self.save(update_fields=['status', 'updated_at'] + [k for k in kwargs if hasattr(self, k)])
+        self.save(update_fields=['status', 'updated_at'])
 
         
         return self
@@ -589,13 +587,6 @@ class Suspect(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean() 
         super().save(*args, **kwargs) 
-
-
-# cases/models/complainant_request.py
-from django.db import models
-from django.conf import settings
-from django.core.exceptions import ValidationError
-from django.utils import timezone
 
 
 class ComplainantRequest(models.Model):
@@ -676,31 +667,27 @@ class ComplainantRequest(models.Model):
         self.assigned_cadet = cadet
         self.save(update_fields=['assigned_cadet'])
 
-    def approve(self, reviewer):
+    def approve(self):
         if self.status != self.Status.PENDING:
             raise ValidationError("Only pending requests can be approved")
         
         self.case.complainants.add(self.requester)
-        self.reviewed_by = reviewer  
         self.status = self.Status.APPROVED
-        self.reviewed_by = reviewer
         self.reviewed_at = timezone.now()
-        self.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+        self.save(update_fields=['status', 'reviewed_at'])
 
-    def reject(self, reviewer, reason):
+    def reject(self, reason):
         if self.status != self.Status.PENDING:
             raise ValidationError("Only pending requests can be rejected")
         
         self.status = self.Status.REJECTED
-        self.reviewed_by = reviewer
         self.reviewed_at = timezone.now()
         self.rejection_reason = reason
-        self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'rejection_reason'])
+        self.save(update_fields=['status', 'reviewed_at', 'rejection_reason'])
 
 
     def clean(self):
         errors = {}
-        
         if not self.pk:
             if not self.case.is_public:
                 errors['case'] = "Cannot request to non-public case"
