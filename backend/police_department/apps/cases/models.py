@@ -163,6 +163,41 @@ class BaseCase(models.Model):
         self.save(update_fields=['captain', 'status', 'updated_at'])
         return self
     
+    def update_detective(self, new_detective, updated_by):
+        if not updated_by.has_perm('cases.assign_detective'):
+            raise ValidationError("You don't have permission to change detective")
+        
+        if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
+            raise ValidationError(f"Cannot change detective in {self.status} status")
+        
+        self.detective = new_detective
+        self.save(update_fields=['detective', 'updated_at'])
+        return self
+
+
+    def update_sergeant(self, new_sergeant, updated_by):
+        if not updated_by.has_perm('cases.assign_sergeant'):
+            raise ValidationError("You don't have permission to change sergeant")
+        
+        if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
+            raise ValidationError(f"Cannot change sergeant in {self.status} status")
+        
+        self.sergeant = new_sergeant
+        self.save(update_fields=['sergeant', 'updated_at'])
+        return self
+
+
+    def update_captain(self, new_captain, updated_by):
+        if not updated_by.has_perm('cases.assign_captain'):
+            raise ValidationError("You don't have permission to change captain")
+        
+        if self.status in [self.Status.CLOSED, self.Status.PRE_TRIAL_PREPARATION, self.Status.TRIAL_HELD]:
+            raise ValidationError(f"Cannot change captain in {self.status} status")
+        
+        self.captain = new_captain
+        self.save(update_fields=['captain', 'updated_at'])
+        return self
+    
     def is_detective_valid(self):
         if self.detective:
             return self.detective.has_perm('cases.can_be_detective')
