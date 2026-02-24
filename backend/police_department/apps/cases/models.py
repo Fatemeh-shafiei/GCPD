@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -81,6 +82,22 @@ class BaseCase(models.Model):
         blank=True,
     )
 
+    police_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='%(class)s_as_police_officer',
+        blank=True,
+        null=True,
+    )
+
+    patrol_officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='%(class)s_as_patrol_officer',
+        blank=True,
+        null=True,
+    )
+
     class Status(models.TextChoices):
         CREATED = 'created', 'Created'
         UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
@@ -109,6 +126,15 @@ class BaseCase(models.Model):
         choices=CaseType.choices,
         verbose_name="Case Type"
     )
+    def visible_to(self, user):
+            return self.filter(
+                Q(captain=user) |
+                Q(sergeant=user) |
+                Q(detective=user) |
+                Q(police_officer=user) |
+                Q(patrol_officer=user) |
+                Q(complainants=user)
+            ).distinct()
 
     def assign_detective(self, user, assigned_by):        
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
