@@ -148,7 +148,6 @@ class BaseCase(models.Model):
         verbose_name="Case Type"
     )
 
-    # Custom manager for visibility filtering
     objects = BaseCaseManager()
 
     def assign_detective(self, user, assigned_by):        

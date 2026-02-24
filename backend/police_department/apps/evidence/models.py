@@ -45,7 +45,8 @@ class BaseEvidence(models.Model):
         ordering = ["-created_at"]
         permissions = [('review_evidence', 'Can view evidence details'), 
                        ('submit_evidence', 'Can submit evidence'),
-                       ('authority_view_evidence', 'Can view evidence details')]
+                       ('authority_view_evidence', 'Can view evidence details'),
+                       ('edit_delete_evidence', 'Can edit evidence')]
 
     def __str__(self):
         return f"{self.get_evidence_type_display()}: {self.title}"

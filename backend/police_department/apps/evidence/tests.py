@@ -164,21 +164,42 @@ class EvidenceDetailSerializerTest(TestCase):
             content_type__app_label='evidence',
             codename='authority_view_evidence'
         ).first()
+        edit_delete_evidence_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='edit_delete_evidence'
+        ).first()
 
-        # Assign permissions to groups
-        captain_group.permissions.set([review_evidence_perm, submit_evidence_perm, authority_view_evidence_perm])
-        detective_group.permissions.set([review_evidence_perm, submit_evidence_perm])
-        officer_group.permissions.set([review_evidence_perm, submit_evidence_perm])
+        # Assign permissions to groups (include edit_delete if it exists)
+        captain_perms = [review_evidence_perm, submit_evidence_perm, authority_view_evidence_perm]
+        if edit_delete_evidence_perm:
+            captain_perms.append(edit_delete_evidence_perm)
+        captain_group.permissions.set(captain_perms)
+        
+        detective_perms = [review_evidence_perm, submit_evidence_perm]
+        if edit_delete_evidence_perm:
+            detective_perms.append(edit_delete_evidence_perm)
+        detective_group.permissions.set(detective_perms)
+        
+        officer_perms = [review_evidence_perm, submit_evidence_perm]
+        if edit_delete_evidence_perm:
+            officer_perms.append(edit_delete_evidence_perm)
+        officer_group.permissions.set(officer_perms)
 
     def _get_evidence_list(self, user, case_id):
         """Helper to get evidence list for a case."""
         self.client.force_authenticate(user=user)
-        url = reverse('evidence:evidence view', kwargs={'case_id': case_id})
+        url = reverse('evidence:evidence-list', kwargs={'case_id': case_id})
+        return self.client.get(url)
+
+    def _get_evidence_detail(self, user, evidence_id):
+        """Helper to get evidence detail by ID."""
+        self.client.force_authenticate(user=user)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': evidence_id})
         return self.client.get(url)
 
     def test_evidence_list_requires_authentication(self):
         """Test that unauthenticated users cannot access evidence list."""
-        url = reverse('evidence:evidence view', kwargs={'case_id': self.case.id})
+        url = reverse('evidence:evidence-list', kwargs={'case_id': self.case.id})
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
@@ -364,11 +385,280 @@ class EvidenceDetailSerializerTest(TestCase):
         
         # Try to access the case evidence
         self.client.force_authenticate(user=unrelated_user)
-        url = reverse('evidence:evidence view', kwargs={'case_id': self.case.id})
+        url = reverse('evidence:evidence-list', kwargs={'case_id': self.case.id})
         response = self.client.get(url)
-        
+
         # Should return 404 since user has no relation to the case
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         print(f"\n=== Unrelated User Access Test ===")
         print(f"Status: {response.status_code} (expected 404)")
         print(f"Response: {response.data}")
+
+    def test_user_can_view_evidence_detail(self):
+        """Test that a user related to the case can view evidence detail by ID."""
+        response = self._get_evidence_detail(self.captain, self.biological.id)
+        
+        print(f"\n=== Evidence Detail Test (Captain viewing biological evidence) ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['id'], self.biological.id)
+        self.assertEqual(response.data['evidence_type'], 'biological')
+        self.assertEqual(response.data['details']['sample_type'], 'blood')
+
+    def test_unrelated_user_cannot_view_evidence_detail(self):
+        """Test that users not related to the case cannot view evidence detail."""
+        # Create an unrelated user
+        unrelated_user = User.objects.create_user(
+            username='unrelated2',
+            email='unrelated2@test.com',
+            password='testpass123',
+            phone='09123456798',
+            national_id='1234567898',
+        )
+        
+        # Assign a role with review permission but not authority
+        officer_role = Role.objects.get(name='Police Officer')
+        unrelated_user.main_role = officer_role
+        unrelated_user.save()
+        unrelated_user.groups.add(officer_role.group)
+        
+        # Try to access evidence detail
+        response = self._get_evidence_detail(unrelated_user, self.biological.id)
+        
+        print(f"\n=== Unrelated User Evidence Detail Test ===")
+        print(f"Status: {response.status_code} (expected 404)")
+        
+        # Should return 404
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_chief_can_view_any_evidence_detail(self):
+        """Test that Chiefs (authority_view_evidence) can view any evidence."""
+        # Create a chief user
+        chief_user = User.objects.create_user(
+            username='chief',
+            email='chief@test.com',
+            password='testpass123',
+            phone='09123456797',
+            national_id='1234567897',
+            first_name='Chief',
+            last_name='User',
+        )
+        
+        # Create Chief role with authority_view_evidence permission
+        chief_group, _ = Group.objects.get_or_create(name='Chief')
+        chief_role, _ = Role.objects.get_or_create(name='Chief', defaults={'group': chief_group})
+        
+        authority_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='authority_view_evidence'
+        ).first()
+        review_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='review_evidence'
+        ).first()
+        
+        chief_group.permissions.set([authority_perm, review_perm])
+        
+        chief_user.main_role = chief_role
+        chief_user.save()
+        chief_user.groups.add(chief_role.group)
+        
+        # Chief can view evidence even though not related to the case
+        response = self._get_evidence_detail(chief_user, self.biological.id)
+        
+        print(f"\n=== Chief Evidence Detail Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['id'], self.biological.id)
+        self.assertEqual(response.data['details']['sample_type'], 'blood')
+
+    def test_user_can_update_evidence(self):
+        """Test that a user related to the case can update evidence."""
+        self.client.force_authenticate(user=self.captain)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': self.biological.id})
+        
+        update_data = {
+            'title': 'Updated Blood Sample',
+            'description': 'Updated description',
+        }
+        
+        response = self.client.patch(url, update_data, format='json')
+        
+        print(f"\n=== Update Evidence Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['title'], 'Updated Blood Sample')
+        self.assertEqual(response.data['description'], 'Updated description')
+
+    def test_unrelated_user_cannot_update_evidence(self):
+        """Test that unrelated users cannot update evidence."""
+        unrelated_user = User.objects.create_user(
+            username='unrelated3',
+            email='unrelated3@test.com',
+            password='testpass123',
+            phone='09123456796',
+            national_id='1234567896',
+        )
+
+        # Create a group with only review permission (no edit_delete)
+        limited_group, _ = Group.objects.get_or_create(name='Limited User')
+        review_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='review_evidence'
+        ).first()
+        limited_group.permissions.set([review_perm] if review_perm else [])
+        
+        unrelated_user.groups.add(limited_group)
+
+        self.client.force_authenticate(user=unrelated_user)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': self.biological.id})
+
+        update_data = {'title': 'Hacked Title'}
+        response = self.client.patch(url, update_data, format='json')
+
+        print(f"\n=== Unrelated User Update Test ===")
+        print(f"Status: {response.status_code} (expected 404)")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_can_delete_evidence(self):
+        """Test that a user related to the case can delete evidence."""
+        self.client.force_authenticate(user=self.captain)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': self.other.id})
+        
+        response = self.client.delete(url)
+        
+        print(f"\n=== Delete Evidence Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response: {response.data}")
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'Evidence deleted successfully.')
+        
+        # Verify evidence is deleted
+        from .models import OtherEvidence
+        self.assertFalse(OtherEvidence.objects.filter(pk=self.other.id).exists())
+
+    def test_unrelated_user_cannot_delete_evidence(self):
+        """Test that unrelated users cannot delete evidence."""
+        unrelated_user = User.objects.create_user(
+            username='unrelated4',
+            email='unrelated4@test.com',
+            password='testpass123',
+            phone='09123456795',
+            national_id='1234567895',
+        )
+
+        # Create a group with only review permission (no edit_delete)
+        limited_group, _ = Group.objects.get_or_create(name='Limited User 2')
+        review_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='review_evidence'
+        ).first()
+        limited_group.permissions.set([review_perm] if review_perm else [])
+        
+        unrelated_user.groups.add(limited_group)
+
+        self.client.force_authenticate(user=unrelated_user)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': self.biological.id})
+
+        response = self.client.delete(url)
+
+        print(f"\n=== Unrelated User Delete Test ===")
+        print(f"Status: {response.status_code} (expected 404)")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_chief_can_update_any_evidence(self):
+        """Test that Chiefs can update any evidence."""
+        chief_user = User.objects.create_user(
+            username='chief2',
+            email='chief2@test.com',
+            password='testpass123',
+            phone='09123456794',
+            national_id='1234567894',
+        )
+        
+        chief_group, _ = Group.objects.get_or_create(name='Chief')
+        chief_role, _ = Role.objects.get_or_create(name='Chief', defaults={'group': chief_group})
+        
+        authority_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='authority_view_evidence'
+        ).first()
+        review_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='review_evidence'
+        ).first()
+        
+        chief_group.permissions.set([authority_perm, review_perm])
+        
+        chief_user.main_role = chief_role
+        chief_user.save()
+        chief_user.groups.add(chief_role.group)
+        
+        self.client.force_authenticate(user=chief_user)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': self.biological.id})
+        
+        update_data = {'title': 'Chief Updated Title'}
+        response = self.client.patch(url, update_data, format='json')
+        
+        print(f"\n=== Chief Update Evidence Test ===")
+        print(f"Status: {response.status_code}")
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['title'], 'Chief Updated Title')
+
+    def test_chief_can_delete_any_evidence(self):
+        """Test that Chiefs can delete any evidence."""
+        chief_user = User.objects.create_user(
+            username='chief3',
+            email='chief3@test.com',
+            password='testpass123',
+            phone='09123456793',
+            national_id='1234567893',
+        )
+        
+        chief_group, _ = Group.objects.get_or_create(name='Chief')
+        chief_role, _ = Role.objects.get_or_create(name='Chief', defaults={'group': chief_group})
+        
+        authority_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='authority_view_evidence'
+        ).first()
+        review_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='review_evidence'
+        ).first()
+        
+        chief_group.permissions.set([authority_perm, review_perm])
+        
+        chief_user.main_role = chief_role
+        chief_user.save()
+        chief_user.groups.add(chief_role.group)
+        
+        # Create a new evidence to delete (so we don't affect other tests)
+        evidence_to_delete = OtherEvidence.objects.create(
+            case=self.case,
+            title='To Delete',
+            description='Will be deleted by chief',
+            files=['test.pdf'],
+            recorded_by=self.officer,
+        )
+        
+        self.client.force_authenticate(user=chief_user)
+        url = reverse('evidence:evidence-detail', kwargs={'pk': evidence_to_delete.id})
+        
+        response = self.client.delete(url)
+        
+        print(f"\n=== Chief Delete Evidence Test ===")
+        print(f"Status: {response.status_code}")
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'Evidence deleted successfully.')
