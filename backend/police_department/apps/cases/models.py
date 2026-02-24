@@ -179,7 +179,6 @@ class BaseCase(models.Model):
         return False
 
     class Meta:
-        abstract = True
         permissions = [
             ("can_be_detective", "Can be assigned as detective to a case"),
             ("can_be_sergeant", "Can be assigned as sergeant to a case"),
@@ -268,12 +267,18 @@ class CrimeSceneCase(BaseCase):
 
 
 class Suspect(models.Model):
+
+    # TODO: Add permissions to Meta class
+
+    # TODO: Add wanted_score field back to model (for indexing)
+
+    # TODO: Create serializers.py with SuspectSerializer
     
     class Status(models.TextChoices):
         UNDER_DETECTIVE_INVESTIGATION = 'under_detective_investigation', 'Under investigation by detective'
         INVESTIGATION_ACQUITTED = 'investigation_acquitted', 'Acquitted during investigation'
         UNDER_SERGEANT_REVIEW = 'under_sergeant_review', 'Under sergeant review'
-        PENDING_ARREST = 'pending_arrest', 'Pending arrest'
+        WANTED = 'wanted', 'Wanted'
         INTENSE_WANTED = 'intense_wanted', 'Intensely wanted'
         ARRESTED = 'arrested', 'Arrested'
         PENDING_INTERROGATION = 'pending_interrogation', 'Pending interrogation'
@@ -283,7 +288,7 @@ class Suspect(models.Model):
         CONVICTED = 'convicted', 'Convicted'
 
     case = models.ForeignKey(
-        'cases.Case',
+        BaseCase,
         on_delete=models.PROTECT,
         related_name='suspects',
         verbose_name="Case",
@@ -346,12 +351,10 @@ class Suspect(models.Model):
             # models.Index(fields=['wanted_score']),
             models.Index(fields=['crime_level']),
         ]
-        # TODO : add permission
 
     def __str__(self):
         return f"Suspect {self.user.username} in Case {self.case.id} ({self.status})"
     
-    # TODO : move to signal and add feild
     @property
     def wanted_score(self):
         if self.status in [self.Status.WANTED, self.Status.INTENSE_WANTED]:
@@ -371,8 +374,36 @@ class Suspect(models.Model):
         if self.status == self.Status.WANTED:
             days_wanted = (timezone.now() - self.created_at).days
             if days_wanted >= 30:
-                self.status = self.Status.INTENSE_WANTED
-                self.save(update_fields=['status', 'updated_at'])
+                self.transition_to(self.Status.INTENSE_WANTED)
+
+
+    def transition_to(self, new_status, **kwargs):
+        valid_transitions = {
+            self.Status.UNDER_DETECTIVE_INVESTIGATION: [self.Status.INVESTIGATION_ACQUITTED, self.Status.UNDER_SERGEANT_REVIEW],
+            self.Status.INTERROGATION_ACQUITTED: [],    # Final state
+            self.Status.UNDER_SERGEANT_REVIEW: [self.Status.UNDER_DETECTIVE_INVESTIGATION, self.Status.WANTED],
+            self.Status.WANTED: [self.Status.INTENSE_WANTED, self.Status.ARRESTED],
+            self.Status.INTENSE_WANTED: [self.Status.ARRESTED],
+            self.Status.ARRESTED: [self.Status.PENDING_INTERROGATION],
+            self.Status.PENDING_INTERROGATION: [self.Status.INTERROGATION_ACQUITTED, self.Status.PRE_TRIAL],
+            self.Status.INTERROGATION_ACQUITTED: [],    # Final state
+            self.Status.PRE_TRIAL: [],                  # Final state
+            self.Status.TRIAL_ACQUITTED: [],            # Final state
+            self.Status.CONVICTED: [],                  # Final state
+        }
+        
+        if new_status not in valid_transitions.get(self.status, []):
+            raise ValidationError(f"Cannot transition from {self.get_status_display()} to {dict(self.Status.choices)[new_status]}")
+        
+        self.status = new_status
+        
+        if new_status == self.Status.ARRESTED:
+            self.arrest_date = timezone.now()
+
+        self.save(update_fields=['status', 'updated_at'] + [k for k in kwargs if hasattr(self, k)])
+        
+        return self
+
 
     def clean(self):
         if self.wanted_score < 0:
@@ -384,9 +415,7 @@ class Suspect(models.Model):
         if self.arrest_date and self.arrest_date > timezone.now():
             raise ValidationError({'arrest_date': 'Arrest date cannot be in the future'})
         
-        if self.release_date and self.release_date > timezone.now():
-            raise ValidationError({'release_date': 'Release date cannot be in the future'})
-    
+        
     def save(self, *args, **kwargs):
         self.full_clean() 
         super().save(*args, **kwargs) 
