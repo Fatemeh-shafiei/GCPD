@@ -17,7 +17,7 @@ class BaseEvidence(models.Model):
     # Case this evidence belongs to. Store case PK; when cases app is installed you can
     # add a ForeignKey to cases.Case and migrate, or resolve in app logic.
     case = models.ForeignKey(
-        "cases.Case",
+        'cases.BaseCase',
         on_delete=models.CASCADE,
         null=True,
         blank=True,
@@ -43,8 +43,7 @@ class BaseEvidence(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
-        permissions = {('view_evidence', 'Can view evidence details'),
-                       ('add_evidence', 'Can add evidence'),}
+        permissions = [('officer_view_evidence', 'Can view evidence details')]
 
     def __str__(self):
         return f"{self.get_evidence_type_display()}: {self.title}"
