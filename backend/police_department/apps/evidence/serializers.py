@@ -404,7 +404,7 @@ class CoronerBiologicalEvidenceSerializer(serializers.ModelSerializer):
             'dna_result', 'database_match', 'coroner', 'coroner_notes',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['case', 'created_at', 'updated_at']
+        read_only_fields = ['case', 'created_at', 'updated_at', 'coroner', 'title', 'description']
 
     def validate(self, attrs):
         request = self.context.get("request")
