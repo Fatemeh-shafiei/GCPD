@@ -191,6 +191,11 @@ class BaseCase(models.Model):
     def __str__(self):
         return f"Case {self.id}: {self.title} ({self.get_status_display()})"
     
+    def save(self, *args, **kwargs):
+        if self.__class__ == BaseCase:
+            raise ValidationError("Cannot create BaseCase directly. Use ComplaintCase or CrimeSceneCase.")
+        super().save(*args, **kwargs)
+    
 
 class ComplaintCase(BaseCase):
 
