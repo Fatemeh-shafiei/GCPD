@@ -43,17 +43,16 @@ class BaseEvidence(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
-        permissions = [('officer_view_evidence', 'Can view evidence details')]
+        permissions = [('review_evidence', 'Can view evidence details'), 
+                       ('submit_evidence', 'Can submit evidence'),
+                       ('authority_view_evidence', 'Can view evidence details')]
 
     def __str__(self):
         return f"{self.get_evidence_type_display()}: {self.title}"
 
 
 class Evidence(BaseEvidence):
-    """
-    Concrete base evidence. Use this for generic evidence listing and FK from Case.
-    Subclasses add type-specific fields and set evidence_type accordingly.
-    """
+
     class Meta(BaseEvidence.Meta):
         abstract = False
         db_table = "evidence_evidence"
@@ -114,11 +113,21 @@ class Biological(Evidence):
         db_table = "evidence_biological"
         verbose_name = "Biological evidence"
         verbose_name_plural = "Biological evidence"
+        permissions = [('coroner_view_evidence', 'Can view biological evidence details')]
 
     def save(self, *args, **kwargs):
         self.evidence_type = EvidenceType.BIOLOGICAL
         super().save(*args, **kwargs)
 
+    def assign_coroner(self, user):
+        if not user.has_perm("evidence.coroner_view_evidence"):
+            raise ValidationError("User does not have permission to assign coroner")
+        self.coroner = user
+        self.save(update_fields=["coroner"])
+        return self
+
+    def get_coroner(self):
+        return self.coroner
 
 class Vehicle(Evidence):
     """Vehicle-related evidence (plate or serial, model, color)."""

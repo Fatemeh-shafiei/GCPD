@@ -1,192 +1,77 @@
+from django.db.models import Q, query
+from django.shortcuts import get_object_or_404
+from apps.cases.models import BaseCase
 from rest_framework import generics, status, filters
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from drf_spectacular.utils import extend_schema, extend_schema_view
 from django_filters.rest_framework import DjangoFilterBackend
 
-from .models import (
-    Evidence, Testimony, Biological, Vehicle,
-    Identification, OtherEvidence, EvidenceType
-)
-from .serializer import (
-    TestimonySerializer, BiologicalSerializer, VehicleSerializer,
-    IdentificationSerializer, OtherEvidenceSerializer, EvidenceTypeSerializer
-)
 from apps.accounts.permissions import HasPerm
-
-
-@extend_schema_view(
-    get=extend_schema(summary="List all evidence types"),
+from .models import Evidence, Biological
+from .serializers import (
+    EvidenceCreateSerializer,
+    EvidenceDetailSerializer,
 )
-class EvidenceTypeListView(generics.ListAPIView):
-    """List all available evidence types."""
-    serializer_class = EvidenceTypeSerializer
-    permission_classes = [IsAuthenticated, HasPerm('evidence.officer_view_evidence')]
 
-    def list(self, request, *args, **kwargs):
-        types = [
-            {"value": choice[0], "label": choice[1]}
-            for choice in EvidenceType.choices
-        ]
-        serializer = self.get_serializer(types, many=True)
-        return Response(serializer.data)
+# TODO: first add an endpoint which gets case id and shows the evidence related to it
+# TODO: then add permission handling for the get request
+# TODO: post gets case serial and creates the evidence and adds the case to the evidence
 
-
-# ==================== Testimony Evidence ====================
-@extend_schema_view(
-    get=extend_schema(summary="List all testimony evidence"),
-    post=extend_schema(summary="Submit new testimony evidence"),
-)
-class TestimonyListCreateView(generics.ListCreateAPIView):
-    """List and create Testimony evidence."""
-    queryset = Testimony.objects.all()
-    serializer_class = TestimonySerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['case']
-    search_fields = ['title', 'description', 'transcript']
-    ordering_fields = ['created_at', 'updated_at']
+class EvidenceCreateView(generics.CreateAPIView):
+    permission_classes = [IsAuthenticated, HasPerm("evidence.submit_evidence")]
+    serializer_class = EvidenceCreateSerializer
 
     def perform_create(self, serializer):
         serializer.save(recorded_by=self.request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema_view(
-    get=extend_schema(summary="Retrieve testimony evidence"),
-    put=extend_schema(summary="Update testimony evidence"),
-    patch=extend_schema(summary="Partially update testimony evidence"),
-    delete=extend_schema(summary="Delete testimony evidence"),
-)
-class TestimonyDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a specific Testimony evidence."""
-    queryset = Testimony.objects.all()
-    serializer_class = TestimonySerializer
-    permission_classes = [IsAuthenticated]
+class EvidenceListByCaseView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated, HasPerm("evidence.review_evidence")]
+    serializer_class = EvidenceDetailSerializer
+
+    def get_queryset(self):
+        case_id = self.kwargs["case_id"]
+        user = self.request.user
+
+        qs = (
+            Evidence.objects
+            .filter(case_id=case_id)
+            .select_related("biological", "testimony", "vehicle", "identification", "otherevidence")
+        )
+
+        if user.has_perm("evidence.authority_view_evidence"):
+            return qs
+
+        return qs.filter(case__in=BaseCase.objects.visible_to(user))
 
 
-# ==================== Biological Evidence ====================
-@extend_schema_view(
-    get=extend_schema(summary="List all biological evidence"),
-    post=extend_schema(summary="Submit new biological evidence"),
-)
-class BiologicalListCreateView(generics.ListCreateAPIView):
-    """List and create Biological evidence."""
-    queryset = Biological.objects.all()
-    serializer_class = BiologicalSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['case', 'sample_type']
-    search_fields = ['title', 'description', 'dna_result']
-    ordering_fields = ['created_at', 'updated_at']
 
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user)
+# class EvidenceDetailView(generics.RetrieveUpdateAPIView):
+#     queryset = Evidence.objects.all()
 
+#     def get_permissions(self):
+#         if self.request.method == "GET":
+#             return [IsAuthenticated(), CanViewEvidence()]
+#         if self.request.method == "PATCH":
+#             return [IsAuthenticated(), CanPatchEvidence()]
+#         return [IsAuthenticated()]
 
-@extend_schema_view(
-    get=extend_schema(summary="Retrieve biological evidence"),
-    put=extend_schema(summary="Update biological evidence"),
-    patch=extend_schema(summary="Partially update biological evidence"),
-    delete=extend_schema(summary="Delete biological evidence"),
-)
-class BiologicalDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a specific Biological evidence."""
-    queryset = Biological.objects.all()
-    serializer_class = BiologicalSerializer
-    permission_classes = [IsAuthenticated]
+#     def get_serializer_class(self):
+#         if self.request.method == "PATCH":
+#             user = self.request.user
+#             obj = getattr(self, "_obj_cache", None)
+#             if obj is None:
+#                 obj = self.get_object()
+#                 self._obj_cache = obj
 
+#             # officer patches base evidence fields
+#             if user.has_perm("evidence.officer_view_evidence"):
+#                 return EvidenceOfficerPatchSerializer
 
-# ==================== Vehicle Evidence ====================
-@extend_schema_view(
-    get=extend_schema(summary="List all vehicle evidence"),
-    post=extend_schema(summary="Submit new vehicle evidence"),
-)
-class VehicleListCreateView(generics.ListCreateAPIView):
-    """List and create Vehicle evidence."""
-    queryset = Vehicle.objects.all()
-    serializer_class = VehicleSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['case', 'is_license']
-    search_fields = ['title', 'description', 'number', 'model', 'color']
-    ordering_fields = ['created_at', 'updated_at']
+#             # coroner patches biological results only
+#             if user.has_perm("evidence.coroner_view_evidence"):
+#                 return BiologicalCoronerPatchSerializer
 
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user)
+#         return EvidenceDetailSerializer
 
-
-@extend_schema_view(
-    get=extend_schema(summary="Retrieve vehicle evidence"),
-    put=extend_schema(summary="Update vehicle evidence"),
-    patch=extend_schema(summary="Partially update vehicle evidence"),
-    delete=extend_schema(summary="Delete vehicle evidence"),
-)
-class VehicleDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a specific Vehicle evidence."""
-    queryset = Vehicle.objects.all()
-    serializer_class = VehicleSerializer
-    permission_classes = [IsAuthenticated]
-
-
-# ==================== Identification Evidence ====================
-@extend_schema_view(
-    get=extend_schema(summary="List all identification evidence"),
-    post=extend_schema(summary="Submit new identification evidence"),
-)
-class IdentificationListCreateView(generics.ListCreateAPIView):
-    """List and create Identification evidence."""
-    queryset = Identification.objects.all()
-    serializer_class = IdentificationSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['case', 'document_type']
-    search_fields = ['title', 'description']
-    ordering_fields = ['created_at', 'updated_at']
-
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user)
-
-
-@extend_schema_view(
-    get=extend_schema(summary="Retrieve identification evidence"),
-    put=extend_schema(summary="Update identification evidence"),
-    patch=extend_schema(summary="Partially update identification evidence"),
-    delete=extend_schema(summary="Delete identification evidence"),
-)
-class IdentificationDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a specific Identification evidence."""
-    queryset = Identification.objects.all()
-    serializer_class = IdentificationSerializer
-    permission_classes = [IsAuthenticated]
-
-
-# ==================== Other Evidence ====================
-@extend_schema_view(
-    get=extend_schema(summary="List all other evidence"),
-    post=extend_schema(summary="Submit new other evidence"),
-)
-class OtherEvidenceListCreateView(generics.ListCreateAPIView):
-    """List and create Other evidence."""
-    queryset = OtherEvidence.objects.all()
-    serializer_class = OtherEvidenceSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['case']
-    search_fields = ['title', 'description']
-    ordering_fields = ['created_at', 'updated_at']
-
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user)
-
-
-@extend_schema_view(
-    get=extend_schema(summary="Retrieve other evidence"),
-    put=extend_schema(summary="Update other evidence"),
-    patch=extend_schema(summary="Partially update other evidence"),
-    delete=extend_schema(summary="Delete other evidence"),
-)
-class OtherEvidenceDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a specific Other evidence."""
-    queryset = OtherEvidence.objects.all()
-    serializer_class = OtherEvidenceSerializer
-    permission_classes = [IsAuthenticated]
