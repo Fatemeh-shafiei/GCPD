@@ -21,6 +21,12 @@ from drf_spectacular.utils import extend_schema_field
 # Read serializer (detail)
 # -----------------------
 class EvidenceDetailSerializer(serializers.ModelSerializer):
+    def build_file_url(self, field):
+        if not field:
+            return None
+        request = self.context.get("request")
+        url = field.url
+        return request.build_absolute_uri(url) if request else url
     details = serializers.SerializerMethodField()
 
     class Meta:
@@ -40,6 +46,7 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.DictField())
     def get_details(self, obj):
+        request = self.context.get("request")
            # With multi-table inheritance, obj might already be a child instance
         # but often you query Evidence and need downcasting:
         # simplest: try attribute access via reverse one-to-one-like relation names
@@ -47,92 +54,49 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
         # but parent doesn't get "biological" attr by default. So we detect using hasattr and query.
 
         # If you pass child objects (Biological/Testimony/...), isinstance checks work:
-        if isinstance(obj, Biological):
+        bio = getattr(obj, "biological", None)
+        if bio:
             return {
-                "sample_type": obj.sample_type,
-                "images": obj.images,
-                "dna_result": obj.dna_result,
-                "database_match": obj.database_match_id,
-                "coroner": obj.coroner_id,
+            "sample_type": bio.sample_type,
+            "photos": self.build_file_url(bio.photos),
+            "lab_report": self.build_file_url(bio.lab_report),
+            "dna_result": bio.dna_result,
+            "database_match": bio.database_match_id,
+            "coroner": bio.coroner_id,
+        }
+        testimony = getattr(obj, "testimony", None)
+        if testimony:
+            return {
+                "witness": testimony.witness_id,
+                "transcript": testimony.transcript,
+                "recording": self.build_file_url(testimony.recording),
+                "documents": self.build_file_url(testimony.documents),
+            }
+        vehicle = getattr(obj, "vehicle", None)
+        if vehicle:
+            return {
+                "number": vehicle.number,
+                "is_license": vehicle.is_license,
+                "model": vehicle.model,
+                "color": vehicle.color,
+                "photos": self.build_file_url(vehicle.photos),
+                "additional_images": self.build_file_url(vehicle.additional_images),
+                "registration_doc": self.build_file_url(vehicle.registration_doc),
+            }
+        identification = getattr(obj, "identification", None)
+        if identification:
+            return {
+                "owner": identification.owner_id,
+                "document_type": identification.document_type,
+                "document_scan": self.build_file_url(identification.document_scan),
+                "document_photo": self.build_file_url(identification.document_photo),
+                "key_values": identification.key_values,
             }
 
-        if isinstance(obj, Testimony):
-            return {
-                "witness": obj.witness_id,
-                "transcript": obj.transcript,
-                "media_files": obj.media_files,
-            }
-
-        if isinstance(obj, Vehicle):
-            return {
-                "number": obj.number,
-                "is_license": obj.is_license,
-                "model": obj.model,
-                "color": obj.color,
-                "images": obj.images,
-            }
-
-        if isinstance(obj, Identification):
-            return {
-                "owner": obj.owner_id,
-                "document_type": obj.document_type,
-                "key_values": obj.key_values,
-            }
-
-        if isinstance(obj, OtherEvidence):
-            return {"files": obj.files}
-
-        # If obj is a base Evidence instance, try to downcast by evidence_type:
-        # (this uses one extra query; optimize in view with select_related if needed)
-        et = getattr(obj, "evidence_type", None)
-
-        if et == EvidenceType.BIOLOGICAL:
-            child = Biological.objects.filter(pk=obj.pk).first()
-            if child:
-                return {
-                    "sample_type": child.sample_type,
-                    "images": child.images,
-                    "dna_result": child.dna_result,
-                    "database_match": child.database_match_id,
-                    "coroner": child.coroner_id,
-                }
-
-        if et == EvidenceType.TESTIMONY:
-            child = Testimony.objects.filter(pk=obj.pk).first()
-            if child:
-                return {
-                    "witness": child.witness_id,
-                    "transcript": child.transcript,
-                    "media_files": child.media_files,
-                }
-
-        if et == EvidenceType.VEHICLE:
-            child = Vehicle.objects.filter(pk=obj.pk).first()
-            if child:
-                return {
-                    "number": child.number,
-                    "is_license": child.is_license,
-                    "model": child.model,
-                    "color": child.color,
-                    "images": child.images,
-                }
-
-        if et == EvidenceType.IDENTIFICATION:
-            child = Identification.objects.filter(pk=obj.pk).first()
-            if child:
-                return {
-                    "owner": child.owner_id,
-                    "document_type": child.document_type,
-                    "key_values": child.key_values,
-                }
-
-        if et == EvidenceType.OTHER:
-            child = OtherEvidence.objects.filter(pk=obj.pk).first()
-            if child:
-                return {"files": child.files}
-
-        return {}
-
+        other = getattr(obj, "otherevidence", None)
+        if other:
+            return {}
+        return None
 
 # ------------------------
 # Write serializer (create)
@@ -147,7 +111,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
 
     # biological
     sample_type = serializers.ChoiceField(choices=Biological.SampleType.choices, required=False)
-    images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    photos = serializers.ImageField(required=False, allow_null=True)
+    lab_report = serializers.FileField(required=False, allow_null=True)
 
     # testimony
     witness_id = serializers.PrimaryKeyRelatedField(
@@ -157,14 +122,17 @@ class EvidenceCreateSerializer(serializers.Serializer):
         allow_null=True,
     )
     transcript = serializers.CharField(required=False, allow_blank=True)
-    media_files = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    recording = serializers.FileField(required=False, allow_null=True)
+    documents = serializers.FileField(required=False, allow_null=True)
 
     # vehicle
     number = serializers.CharField(required=False, allow_blank=False)
     is_license = serializers.BooleanField(required=False, default=True)
     model = serializers.CharField(required=False, allow_blank=True)
     color = serializers.CharField(required=False, allow_blank=True)
-    vehicle_images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    vehicle_photos = serializers.ImageField(required=False, allow_null=True)
+    vehicle_additional_images = serializers.ImageField(required=False, allow_null=True)
+    registration_doc = serializers.FileField(required=False, allow_null=True)
 
     # identification
     owner_id = serializers.PrimaryKeyRelatedField(
@@ -174,18 +142,17 @@ class EvidenceCreateSerializer(serializers.Serializer):
         allow_null=True,
     )
     document_type = serializers.ChoiceField(choices=Identification.DocumentType.choices, required=False)
+    document_scan = serializers.FileField(required=False, allow_null=True)
+    document_photo = serializers.ImageField(required=False, allow_null=True)
     key_values = serializers.DictField(required=False, default=dict)
-
-    # other
-    files = serializers.ListField(child=serializers.CharField(), required=False, default=list)
 
     COMMON_FIELDS = {"evidence_type", "case", "title", "description"}
     TYPE_FIELDS = {
-        EvidenceType.BIOLOGICAL: {"sample_type", "images"},
-        EvidenceType.TESTIMONY: {"witness_id", "transcript", "media_files"},
-        EvidenceType.VEHICLE: {"number", "is_license", "model", "color", "vehicle_images"},
-        EvidenceType.IDENTIFICATION: {"owner_id", "document_type", "key_values"},
-        EvidenceType.OTHER: {"files"},
+        EvidenceType.BIOLOGICAL: {"sample_type", "photos", "lab_report"},
+        EvidenceType.TESTIMONY: {"witness_id", "transcript", "recording", "documents"},
+        EvidenceType.VEHICLE: {"number", "is_license", "model", "color", "vehicle_photos", "vehicle_additional_images", "registration_doc"},
+        EvidenceType.IDENTIFICATION: {"owner_id", "document_type", "document_scan", "document_photo", "key_values"},
+        EvidenceType.OTHER: set(),
     }
 
     def __init__(self, *args, **kwargs):
@@ -231,16 +198,13 @@ class EvidenceCreateSerializer(serializers.Serializer):
         if et == EvidenceType.BIOLOGICAL:
             if not attrs.get("sample_type"):
                 raise serializers.ValidationError({"sample_type": "sample_type is required for biological evidence."})
-            # optional: require at least one image
-            if len(attrs.get("images") or []) < 1:
-                raise serializers.ValidationError({"images": "At least one image is required for biological evidence."})
 
         elif et == EvidenceType.TESTIMONY:
             # choose your strictness:
             # require at least transcript or witness or media
-            if not attrs.get("witness") and not (attrs.get("transcript") or "").strip() and len(attrs.get("media_files") or []) == 0:
+            if not attrs.get("witness") and not (attrs.get("transcript") or "").strip() and not attrs.get("recording") and not attrs.get("documents"):
                 raise serializers.ValidationError({
-                    "non_field_errors": ["Provide at least one of witness_id, transcript, or media_files for testimony."]
+                    "non_field_errors": ["Provide at least one of witness_id, transcript, recording, or documents for testimony."]
                 })
 
         elif et == EvidenceType.VEHICLE:
@@ -252,8 +216,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"document_type": "document_type is required for identification evidence."})
 
         elif et == EvidenceType.OTHER:
-            if len(attrs.get("files") or []) < 1:
-                raise serializers.ValidationError({"files": "At least one file is required for other evidence."})
+            # nothing extra required; title already required globally
+            pass
 
         else:
             raise serializers.ValidationError({"evidence_type": "Unsupported evidence_type."})
@@ -289,7 +253,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 title=title,
                 description=description,
                 sample_type=validated_data.pop("sample_type"),
-                images=validated_data.pop("images", []),
+                photos=validated_data.pop("photos", None),
+                lab_report=validated_data.pop("lab_report", None),
                 recorded_by=user,
             )
             return obj  # child instance
@@ -301,7 +266,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 description=description,
                 witness=validated_data.pop("witness", None),
                 transcript=validated_data.pop("transcript", ""),
-                media_files=validated_data.pop("media_files", []),
+                recording=validated_data.pop("recording", None),
+                documents=validated_data.pop("documents", None),
                 recorded_by=user,
             )
             return obj
@@ -315,7 +281,9 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 is_license=validated_data.pop("is_license", True),
                 model=validated_data.pop("model", ""),
                 color=validated_data.pop("color", ""),
-                images=validated_data.pop("vehicle_images", []),
+                photos=validated_data.pop("vehicle_photos", None),
+                additional_images=validated_data.pop("vehicle_additional_images", None),
+                registration_doc=validated_data.pop("registration_doc", None),
                 recorded_by=user,
             )
             return obj
@@ -327,6 +295,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 description=description,
                 owner=validated_data.pop("owner", None),
                 document_type=validated_data.pop("document_type"),
+                document_scan=validated_data.pop("document_scan", None),
+                document_photo=validated_data.pop("document_photo", None),
                 key_values=validated_data.pop("key_values", {}),
                 recorded_by=user,
             )
@@ -337,7 +307,6 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 case=case,
                 title=title,
                 description=description,
-                files=validated_data.pop("files", []),
                 recorded_by=user,
             )
             return obj
@@ -395,16 +364,31 @@ class CoronerBiologicalEvidenceSerializer(serializers.ModelSerializer):
     """
     case_title = serializers.CharField(source='case.title', read_only=True)
     case_location = serializers.CharField(source='case.location', read_only=True)
+    photos_url = serializers.SerializerMethodField()
+    lab_report_url = serializers.SerializerMethodField()
     
     class Meta:
         model = Biological
         fields = [
             'id', 'case', 'case_title', 'case_location',
-            'title', 'description', 'sample_type', 'images',
+            'title', 'description', 'sample_type', 'photos', 'photos_url',
+            'lab_report', 'lab_report_url',
             'dna_result', 'database_match', 'coroner', 'coroner_notes',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['case', 'created_at', 'updated_at', 'coroner', 'title', 'description']
+    
+    def get_photos_url(self, obj):
+        request = self.context.get('request')
+        if request and obj.photos:
+            return request.build_absolute_uri(obj.photos.url)
+        return None
+    
+    def get_lab_report_url(self, obj):
+        request = self.context.get('request')
+        if request and obj.lab_report:
+            return request.build_absolute_uri(obj.lab_report.url)
+        return None
 
     def validate(self, attrs):
         request = self.context.get("request")
