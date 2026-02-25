@@ -18,6 +18,8 @@ RBAC = {
             "evidence.edit_delete_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.can_be_patrol_officer",
+            "cases.approve_crime_scene"
         ],
     },
     "Patrol Officer": {
@@ -28,6 +30,8 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.can_be_police_officer",
+            "cases.approve_crime_scene",
         ],
     },
     "Cadet": {
@@ -35,6 +39,7 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "review_complainant_request",
         ],
     },
     "Detective": {
@@ -42,6 +47,13 @@ RBAC = {
             "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.can_be_detective",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
+            "cases.add_suspect_to_case",
+            "cases.edit_suspect_info",
         ],
     },
     "Sergeant": {
@@ -49,13 +61,21 @@ RBAC = {
            "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.can_be_sergeant",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Judge": {
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-           
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Chief": {
@@ -64,13 +84,27 @@ RBAC = {
             "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.assign_captain",
+            "cases.approve_crime_scene",
+            "cases.change_case_public_status",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Captain": {
         "perms": [
-
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "can_be_captain", 
+            "cases.assign_detective",
+            "cases.assign_sergeant",
+            "cases.approve_crime_scene",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Coroner": {
