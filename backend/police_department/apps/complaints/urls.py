@@ -2,6 +2,8 @@ from django.urls import path
 from .views import (
     ComplaintCreateListView,
     ComplaintDetailView,
+    AssignedComplaintListView,
+    AssignedComplaintDetailView,
     ComplaintCadetReviewView,
     ComplaintOfficerReviewView,
     ComplaintResubmissionView,
@@ -13,6 +15,12 @@ urlpatterns = [
 
     # Complaint detail (retrieve/update)
     path("<int:pk>/", ComplaintDetailView.as_view(), name="complaint-detail"),
+
+    # Assigned complaints list (for both cadet and officer)
+    path("assigned/", AssignedComplaintListView.as_view(), name="assigned-complaint-list"),
+
+    # Assigned complaint detail (for both cadet and officer)
+    path("assigned/<int:pk>/", AssignedComplaintDetailView.as_view(), name="assigned-complaint-detail"),
 
     # Cadet review (approve/return)
     path("<int:pk>/reviews/cadet/", ComplaintCadetReviewView.as_view(), name="complaint-cadet-review"),

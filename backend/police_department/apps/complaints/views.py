@@ -1,4 +1,4 @@
-from rest_framework.generics import CreateAPIView, RetrieveUpdateAPIView, get_object_or_404, ListAPIView
+from rest_framework.generics import CreateAPIView, RetrieveUpdateAPIView, get_object_or_404, ListAPIView, RetrieveAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
@@ -52,6 +52,38 @@ class ComplaintDetailView(RetrieveUpdateAPIView):
         obj = get_object_or_404(queryset, pk=self.kwargs["pk"])
         self.check_object_permissions(self.request, obj)
         return obj
+
+
+class AssignedComplaintListView(ListAPIView):
+    """
+    List complaints assigned to the authenticated user (cadet or officer).
+    GET: List complaints where assigned_cadet or assigned_officer is the current user
+    """
+    serializer_class = ComplaintSerializer
+    permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
+
+    def get_queryset(self):
+        user = self.request.user
+        # Return complaints assigned to this user as either cadet or officer, ordered by created_at
+        return Complaint.objects.filter(
+            Q(assigned_cadet=user) | Q(assigned_officer=user)
+        ).order_by('-created_at')
+
+
+class AssignedComplaintDetailView(RetrieveAPIView):
+    """
+    Retrieve a specific complaint assigned to the authenticated user (cadet or officer).
+    GET: Return complaint detail if assigned to current user as cadet or officer
+    """
+    serializer_class = ComplaintSerializer
+    permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
+
+    def get_queryset(self):
+        user = self.request.user
+        # Only return complaints assigned to this user as either cadet or officer
+        return Complaint.objects.filter(
+            Q(assigned_cadet=user) | Q(assigned_officer=user)
+        )
 
 class ComplaintCadetReviewView(APIView):
     """
@@ -193,7 +225,6 @@ class ComplaintOfficerReviewView(APIView):
         try:
             if action == "approve":
                 # Convert to case (for now just change status)
-                # TODO: Create actual Case object when Case model exists
                 complaint.transition_to(Complaint.Status.CASE_CREATED)
                 return Response(
                     {
@@ -224,9 +255,40 @@ class ComplaintResubmissionView(APIView):
     """
     Complainant resubmit endpoint.
     After a complaint is returned to complainant, they can fix and resubmit.
+    GET: Retrieve complaint with rejection notes for editing
+    POST: Submit the edited complaint
     """
     permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.edit_complaint")]
     serializer_class = ComplaintResubmissionSerializer
+
+    def get(self, request, *args, **kwargs):
+        """Get complaint details with rejection notes for editing."""
+        pk = self.kwargs.get("pk")
+        complaint = get_object_or_404(Complaint, pk=pk)
+
+        # Check if user is the submitter or a complainant
+        if complaint.submitter != request.user and not complaint.complainants.filter(pk=request.user.pk).exists():
+            return Response(
+                {"error": "Only the submitter or complainants can access this complaint."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # Check current status
+        if complaint.status != Complaint.Status.RETURNED_TO_COMPLAINANT:
+            return Response(
+                {"error": f"Complaint is not in a state for resubmission. Current status: {complaint.status}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Check if complaint is discarded
+        if complaint.is_discarded():
+            return Response(
+                {"error": "This complaint has been discarded and cannot be resubmitted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = ComplaintResubmissionSerializer(complaint)
+        return Response(serializer.data)
 
     def post(self, request, *args, **kwargs):
         pk = self.kwargs.get("pk")
