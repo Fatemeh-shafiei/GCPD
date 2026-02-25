@@ -107,6 +107,7 @@ class Complaint(models.Model):
         Transition to a new status with optional rejection note.
         If transitioning to RETURNED_TO_COMPLAINANT, increments rejection_count.
         If rejection_count reaches MAX_REJECTION_COUNT, transitions to DISCARDED.
+        Stores rejection notes for both cadet and officer rejections.
         """
         new_status = self.Status(new_status)
 
@@ -114,15 +115,16 @@ class Complaint(models.Model):
         if self.status == self.Status.DISCARDED:
             raise ValidationError("Cannot transition a discarded complaint.")
 
+        # Store rejection note if provided (for both cadet and officer rejections)
+        if rejection_note:
+            self.rejection_notes.append({
+                "note": rejection_note,
+                "status": self.status,  # Store the status BEFORE transition
+                "timestamp": self.updated_at.isoformat(),
+            })
+
         # Handle rejection count for returned complaints
         if new_status == self.Status.RETURNED_TO_COMPLAINANT:
-            if rejection_note:
-                self.rejection_notes.append({
-                    "note": rejection_note,
-                    "status": self.status,
-                    "timestamp": self.updated_at.isoformat(),
-                })
-
             is_max_reached = self.increment_rejection_count()
             if is_max_reached:
                 # Auto-discard if max rejections reached
@@ -132,6 +134,9 @@ class Complaint(models.Model):
                 return  # Exit early, no further transition needed
             else:
                 self.save(update_fields=["rejection_count", "rejection_notes", "updated_at"])
+        elif rejection_note:
+            # For officer returns (to under_cadet_review), just save the note
+            self.save(update_fields=["rejection_notes", "updated_at"])
 
         # Validate transition
         allowed = self.ALLOWED_TRANSITIONS.get(self.status, set())

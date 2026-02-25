@@ -5,7 +5,7 @@ from .models import Complaint
 from apps.accounts.models import User
 from django.db import transaction
 from .services import get_random_cadet, get_random_officer
-
+from drf_spectacular.utils import extend_schema_field
 
 class ComplaintSerializer(serializers.ModelSerializer):
     # accept a list of national_ids to look up complainants
@@ -17,24 +17,50 @@ class ComplaintSerializer(serializers.ModelSerializer):
     )
     # Read-only display: submitter and assignees as username strings
     submitter = serializers.StringRelatedField(read_only=True)
-    assigned_cadet = serializers.StringRelatedField(read_only=True)
-    assigned_officer = serializers.StringRelatedField(read_only=True)
     # List of complainants (read-only)
     complainants = serializers.StringRelatedField(many=True, read_only=True)
+    # Rejection notes for display to complainant
+    rejection_notes = serializers.SerializerMethodField()
+    # Status display for user-friendly status indication
+    status_display = serializers.SerializerMethodField()
 
     class Meta:
         model = Complaint
         fields = [
-            "id", "submitter", "text", "location",
-            "occurred_at", "complainant_national_ids", "complainants",
-            "status", "rejection_count", "assigned_cadet", "assigned_officer",
-            "rejection_notes", "created_at",
+            "id", "submitter", "text", "location", "status",
+            "occurred_at", "complainant_national_ids", "complainants", "rejection_count",
+            "rejection_notes", "status_display", "created_at",
         ]
         read_only_fields = [
-            "id", "submitter", "status", "rejection_count",
-            "assigned_cadet", "assigned_officer", "rejection_notes",
+            "id", "submitter", "status", "rejection_count", "rejection_notes", "status_display",
             "created_at", "complainants",
         ]
+
+    @extend_schema_field(serializers.CharField(allow_blank=True))
+    def get_rejection_notes(self, obj):
+        """Return rejection notes for the complainant to see when resubmitting."""
+        return obj.rejection_notes or ""
+
+    @extend_schema_field(serializers.CharField())
+    def get_status_display(self, obj):
+        """
+        Return a user-friendly status display indicating the complaint state.
+        Shows whether complaint is pending, under review, returned, approved, etc.
+        """
+        status = obj.status
+        
+        # Map internal status codes to user-friendly messages
+        status_map = {
+            Complaint.Status.PENDING: "pending_review",
+            Complaint.Status.UNDER_CADET_REVIEW: "under_review",
+            Complaint.Status.RETURNED_TO_COMPLAINANT: "returned",
+            Complaint.Status.UNDER_OFFICER_REVIEW: "under_review",
+            Complaint.Status.CASE_CREATED: "approved",
+            Complaint.Status.CLOSED: "closed",
+            Complaint.Status.DISCARDED: "rejected",
+        }
+        
+        return status_map.get(status, status)
 
     def validate_occurred_at(self, value):
         if value > timezone.now():
@@ -144,9 +170,16 @@ class ComplaintOfficerReviewSerializer(serializers.Serializer):
 
 class ComplaintResubmissionSerializer(serializers.ModelSerializer):
     """Serializer for complainant to resubmit/fix complaint after return."""
+    rejection_notes = serializers.SerializerMethodField()
+
     class Meta:
         model = Complaint
-        fields = ["text", "location", "occurred_at"]
+        fields = ["text", "location", "occurred_at", "rejection_notes"]
+        read_only_fields = ["rejection_notes"]
+
+    def get_rejection_notes(self, obj):
+        """Return rejection notes for the complainant to see when resubmitting."""
+        return obj.rejection_notes
 
     def validate_occurred_at(self, value):
         if value > timezone.now():
