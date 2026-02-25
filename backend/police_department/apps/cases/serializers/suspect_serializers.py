@@ -1,0 +1,182 @@
+from rest_framework import serializers
+from cases.models import BaseCase, Suspect
+from accounts.serializer import UserPublicSerializer
+
+
+class SuspectListSerializer(serializers.ModelSerializer):
+    """
+    Serializer for listing suspects.
+    Used in: GET /api/suspects/ and GET /api/cases/{id}/suspects/
+    """
+    user = UserPublicSerializer(read_only=True)
+    case_title = serializers.CharField(source='case.title', read_only=True)
+    case_number = serializers.CharField(source='case.id', read_only=True)
+    
+    class Meta:
+        model = Suspect
+        fields = [
+            'id', 'user', 'case_id', 'case_number', 'case_title',
+            'status', 'crime_level', 'wanted_score', 'created_at'
+        ]
+        read_only_fields = fields
+
+
+class SuspectDetailSerializer(serializers.ModelSerializer):
+    """
+    Serializer for suspect details.
+    Used in: GET /api/suspects/{id}/
+    """
+    user = UserPublicSerializer(read_only=True)
+    case = serializers.StringRelatedField(read_only=True)
+    
+    class Meta:
+        model = Suspect
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at', 'updated_at', 'wanted_score']
+
+
+class SuspectCreateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for creating a new suspect.
+    Used in: POST /api/cases/{id}/suspects/
+    """
+    photo = serializers.ImageField(
+        required=False,
+        allow_null=True,
+        help_text="Allowed formats: jpg, jpeg, png, gif. Max size: 5MB"
+    )
+    
+    class Meta:
+        model = Suspect
+        fields = ['user_id', 'crime_level', 'notes', 'photo']
+    
+    def validate_crime_level(self, value):
+        if value < 1 or value > 4:
+            raise serializers.ValidationError(
+                "Crime level must be between 1 and 4"
+            )
+        return value
+    
+    def validate_photo(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Photo size must not exceed 5MB"
+            )
+        return value
+    
+    def create(self, validated_data):
+        case_id = self.context.get('case_id')
+        if not case_id:
+            raise serializers.ValidationError(
+                {"case_id": "Case ID is required"}
+            )
+        return Suspect.objects.create(
+            case_id=case_id,
+            **validated_data
+        )
+
+class SuspectUpdateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for updating a single suspect.
+    Used for editing info and for detective acquitting a suspect.
+    """
+    photo = serializers.ImageField(
+        required=False,
+        allow_null=True,
+        help_text="Allowed formats: jpg, jpeg, png, gif. Max size: 5MB"
+    )
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        help_text="Reason for acquittal (required when status changes to investigation_acquitted)"
+    )
+    
+    class Meta:
+        model = Suspect
+        fields = ['crime_level', 'notes', 'photo', 'status', 'reason']
+    
+    def validate_crime_level(self, value):
+        if value is not None and (value < 1 or value > 4):
+            raise serializers.ValidationError(
+                "Crime level must be between 1 and 4"
+            )
+        return value
+    
+    def validate_photo(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Photo size must not exceed 5MB"
+            )
+        return value
+    
+    def validate_status(self, value):
+        """Validate status change - only acquittal allowed at investigation stage"""
+        if self.instance and value != self.instance.status:
+            if self.instance.case.status == BaseCase.Status.INVESTIGATION_BY_DETECTIVE:
+                if value != Suspect.Status.INVESTIGATION_ACQUITTED:
+                    raise serializers.ValidationError(
+                        "During investigation, you can only acquit a suspect. "
+                        "Use case-level update to send suspects to sergeant."
+                    )
+            else:
+                raise serializers.ValidationError(
+                    "Status changes must be done through case-level updates."
+                )
+        
+        return value
+    
+    def validate(self, data):
+        """Additional validation for suspect updates"""
+        if data.get('status'):
+            if data['status'] == Suspect.Status.INVESTIGATION_ACQUITTED:
+                if self.instance.status != Suspect.Status.UNDER_DETECTIVE_INVESTIGATION:
+                    raise serializers.ValidationError({
+                        "status": "Can only acquit a suspect who is under investigation"
+                    })
+                
+                if not data.get('reason'):
+                    raise serializers.ValidationError({
+                        "reason": "Reason is required when acquitting a suspect"
+                    })
+            else:
+                raise serializers.ValidationError({
+                    "status": "Individual suspects can only be acquitted. Other status changes must be done through case-level updates."
+                })
+        
+        return data
+
+    def update(self, instance, validated_data):
+        reason = validated_data.pop('reason', None)
+        new_status = validated_data.get('status')
+        
+        # Update regular fields
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        
+        # Add reason to notes if acquitted
+        if new_status == Suspect.Status.INVESTIGATION_ACQUITTED and reason:
+            acquittal_note = f"Acquitted by detective: {reason}"
+            instance.notes = f"{instance.notes}\n{acquittal_note}" if instance.notes else acquittal_note
+        
+        instance.save()
+        
+        # Handle status change
+        if new_status and new_status != instance.status:
+            instance.transition_to(new_status)
+        
+        return instance
+
+class SuspectWantedSerializer(serializers.Serializer):
+    """
+    Serializer for wanted suspect calculations.
+    Used internally for wanted score and reward amount.
+    """
+    wanted_score = serializers.IntegerField(
+        read_only=True,
+        help_text="Calculated wanted score based on crime level and time"
+    )
+    reward_amount = serializers.IntegerField(
+        read_only=True,
+        help_text="Reward amount in Rials (wanted_score * 20,000,000)"
+    )
