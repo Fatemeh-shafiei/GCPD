@@ -1,8 +1,12 @@
+import os
+import uuid
 from django.db import models
 from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.core.validators import FileExtensionValidator
+
 
 # TODO: cannot transition if ... is null
 
@@ -387,6 +391,11 @@ class CrimeSceneCase(BaseCase):
                 ("approve_crime_scene", "Can approve crime scene case"), 
         ]
 
+def suspect_photo_path(instance, filename):
+    ext = filename.split('.')[-1]
+    filename = f"{uuid.uuid4()}.{ext}"
+    return os.path.join('suspects', filename)
+
 
 class Suspect(models.Model):
     
@@ -449,11 +458,19 @@ class Suspect(models.Model):
         help_text="Additional notes about the suspect"
     )
     
-    photo_url = models.URLField(
+    photo = models.ImageField(
+        upload_to=suspect_photo_path,
+        null=True,
         blank=True,
-        verbose_name="Photo URL",
-        help_text="URL to suspect's photo"
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=['jpg', 'jpeg', 'png', 'gif']
+            )
+        ],
+        verbose_name="عکس مظنون",
+        help_text="فرمت‌های مجاز: jpg, jpeg, png, gif"
     )
+    
     
     created_at = models.DateTimeField(
         auto_now_add=True,

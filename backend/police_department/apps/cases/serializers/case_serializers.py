@@ -1,6 +1,5 @@
-# cases/serializers/case_serializers.py
 from rest_framework import serializers
-from cases.models import ComplaintCase, CrimeSceneCase
+from cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
 from complaints.models import Complaint
 from accounts.serializer import UserPublicSerializer
 
@@ -87,6 +86,111 @@ class CrimeSceneCaseCreateSerializer(serializers.ModelSerializer):
             **validated_data
         )
         return case
+
+
+class CaseStatusUpdateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for updating case status which affects all suspects.
+    Used when:
+    - Detective submits suspects to sergeant (status -> suspect_assigned)
+    - Sergeant approves all suspects (status -> interrogation_started)
+    - Sergeant rejects entire case (status -> investigation_by_detective)
+    """
+    rejection_reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+    )
+    
+    class Meta:
+        model = ComplaintCase
+        fields = ['status', 'rejection_reason']
+    
+    def validate(self, data):
+        """Validate based on current case status and new status"""
+        case = self.instance
+        new_status = data.get('status')
+        rejection_reason = data.get('rejection_reason', '')
+        
+        if not case:
+            raise serializers.ValidationError("Case instance required")
+        
+        # Detective submitting suspects
+        if (case.status == case.Status.INVESTIGATION_BY_DETECTIVE and 
+            new_status == case.Status.SUSPECT_ASSIGNED):
+            
+            if rejection_reason:
+                raise serializers.ValidationError(
+                    "There is no need to give a reason when sending to the sergeant."
+                )
+        
+        # Sergeant approving all suspects
+        elif (case.status == case.Status.SUSPECT_ASSIGNED and 
+              new_status == case.Status.INTERROGATION_STARTED):
+            
+            if rejection_reason:
+                raise serializers.ValidationError(
+                    "There is no need to give a reason when approving the file"
+                )
+        
+        # Sergeant rejecting entire case
+        elif (case.status == case.Status.SUSPECT_ASSIGNED and 
+              new_status == case.Status.INVESTIGATION_BY_DETECTIVE):
+            
+            if not rejection_reason:
+                raise serializers.ValidationError(
+                    "The reason for rejecting the case is required."
+                )
+        
+        else:
+            raise serializers.ValidationError(
+                f"Transition from {case.get_status_display()} to {dict(BaseCase.Status.choices)[new_status]} is not allowed"
+            )
+        
+        return data
+    
+    def update(self, instance, validated_data):
+        """Update case status and all suspects automatically"""
+        new_status = validated_data.get('status')
+        rejection_reason = validated_data.get('rejection_reason', '')
+        
+        # Get all suspects that are not acquitted
+        suspects = instance.suspects.exclude(
+            status=Suspect.Status.INVESTIGATION_ACQUITTED
+        )
+        
+        if new_status == instance.Status.SUSPECT_ASSIGNED:
+            for suspect in suspects:
+                try:
+                    if suspect.status != Suspect.Status.UNDER_SERGEANT_REVIEW:
+                        suspect.transition_to(Suspect.Status.UNDER_SERGEANT_REVIEW)
+                except Exception as e:
+                    print(f"Error transitioning suspect {suspect.id}: {e}")
+        
+        elif new_status == instance.Status.INTERROGATION_STARTED:
+            for suspect in suspects:
+                try:
+                    if suspect.status == Suspect.Status.UNDER_SERGEANT_REVIEW:
+                        suspect.transition_to(Suspect.Status.WANTED)
+                except Exception as e:
+                    print(f"Error transitioning suspect {suspect.id}: {e}")
+        
+        elif new_status == instance.Status.INVESTIGATION_BY_DETECTIVE:
+            if rejection_reason:
+                instance.notes = f"{instance.notes}\n[Rejected by Sergeant: {rejection_reason}]" if instance.notes else f"Rejected by Sergeant: {rejection_reason}"
+            
+            for suspect in suspects:
+                try:
+                    if suspect.status == Suspect.Status.UNDER_SERGEANT_REVIEW:
+                        suspect.transition_to(Suspect.Status.UNDER_DETECTIVE_INVESTIGATION)
+                except Exception as e:
+                    print(f"Error transitioning suspect {suspect.id}: {e}")
+        
+        # Update case status
+        if new_status:
+            instance.status = new_status
+            instance.save()
+        
+        return instance
 
 
 class SetPublicSerializer(serializers.Serializer):
