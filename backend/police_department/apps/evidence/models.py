@@ -4,24 +4,33 @@ import uuid
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
+
+
+def validate_file_size_5mb(f):
+    max_size = 5 * 1024 * 1024  # 5MB
+    if f and f.size > max_size:
+        raise ValidationError("File too large (max 5MB).")
+def _case_part(instance):
+    # works for Evidence children (case_id), and EvidenceFile (evidence.case_id)
+    case_id = getattr(instance, "case_id", None)
+    if case_id is None and hasattr(instance, "evidence"):
+        case_id = getattr(instance.evidence, "case_id", None)
+    return f"case_{case_id}" if case_id else "case_unknown"
 
 
 def evidence_upload_path(instance, filename):
-    """Generate upload path for evidence files."""
-    # Get file extension
-    ext = filename.split('.')[-1] if '.' in filename else ''
-    # Generate unique filename
-    unique_filename = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
-    # Organize by evidence type and ID
-    return f"evidence/{instance.__class__.__name__.lower()}/{unique_filename}"
+    ext = filename.split(".")[-1].lower() if "." in filename else ""
+    unique = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
+    model = instance.__class__.__name__.lower()
+    return f"evidence/{_case_part(instance)}/{model}/{unique}"
 
 
 def image_upload_path(instance, filename):
-    """Generate upload path for evidence images."""
-    ext = filename.split('.')[-1] if '.' in filename else ''
-    unique_filename = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
-    return f"evidence/images/{instance.__class__.__name__.lower()}/{unique_filename}"
-
+    ext = filename.split(".")[-1].lower() if "." in filename else ""
+    unique = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
+    model = instance.__class__.__name__.lower()
+    return f"evidence/{_case_part(instance)}/{model}/images/{unique}"
 
 class EvidenceType(models.TextChoices):
     """Type of evidence for polymorphic handling."""
@@ -130,14 +139,22 @@ class Biological(Evidence):
         upload_to=image_upload_path,
         blank=True,
         null=True,
-        help_text="Photos of the biological sample"
+        validators=[
+            FileExtensionValidator(["jpg", "jpeg", "png", "webp"]),
+            validate_file_size_5mb,
+        ],
+        help_text="Photos of the biological sample",
     )
-    # Lab report document
+    
     lab_report = models.FileField(
         upload_to=evidence_upload_path,
         blank=True,
         null=True,
-        help_text="Laboratory analysis report"
+        validators=[
+            FileExtensionValidator(["pdf", "doc", "docx", "txt"]),
+            validate_file_size_5mb,
+        ],
+        help_text="Laboratory analysis report",
     )
     dna_result = models.TextField(blank=True)
     database_match = models.ForeignKey(
@@ -264,27 +281,13 @@ class Identification(Evidence):
 
 
 class OtherEvidence(Evidence):
-    """Other evidence (title/description plus optional files)."""
-    # Main file attachment
-    file_attachment = models.FileField(
-        upload_to=evidence_upload_path,
-        blank=True,
-        null=True,
-        help_text="Main file attachment"
-    )
-    # Supporting images
-    image_attachment = models.ImageField(
-        upload_to=image_upload_path,
-        blank=True,
-        null=True,
-        help_text="Supporting image"
-    )
-
-    class Meta(Evidence.Meta):
-        db_table = "evidence_otherevidence"
-        verbose_name = "Other evidence"
-        verbose_name_plural = "Other evidence"
-
     def save(self, *args, **kwargs):
-        self.evidence_type = EvidenceType.OTHER
+        if not self.evidence_type:
+            self.evidence_type = EvidenceType.OTHER
         super().save(*args, **kwargs)
+        
+# class EvidenceFile(models.Model):
+#     evidence = models.ForeignKey(Evidence, on_delete=models.CASCADE, related_name="files")
+#     file = models.FileField(upload_to=evidence_upload_path)
+#     file_type = models.CharField(max_length=20)  # e.g. "photo", "document"
+#     uploaded_at = models.DateTimeField(auto_now_add=True)

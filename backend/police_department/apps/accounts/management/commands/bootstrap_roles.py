@@ -102,7 +102,11 @@ class Command(BaseCommand):
             perm_objs = []
             for perm_str in cfg.get("perms", []):
                 app_label, codename = perm_str.split(".", 1)
-                perm_objs.append(Permission.objects.get(content_type__app_label=app_label, codename=codename))
+                perm = Permission.objects.filter(
+                    content_type__app_label=app_label, codename=codename
+                ).first()
+                if perm:
+                    perm_objs.append(perm)
 
             # Option 1: exact set (recommended for reproducibility)
             group.permissions.set(perm_objs)
