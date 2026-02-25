@@ -15,7 +15,7 @@ RBAC = {
         "perms": [
             "evidence.submit_evidence",
             "evidence.review_evidence",
-            "evidence.edit_delete_evidence"
+            "evidence.edit_delete_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
         ],
@@ -24,7 +24,7 @@ RBAC = {
         "perms": [
             "evidence.submit_evidence",
             "evidence.review_evidence",
-            "evidence.edit_delete_evidence"
+            "evidence.edit_delete_evidence",
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
