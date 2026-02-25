@@ -59,13 +59,22 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    'django_filters',
     "drf_spectacular",
-    "django_filters",
     "apps.accounts",
     "apps.complaints",
     "apps.evidence",
     "apps.cases",
 ]
+
+REST_FRAMEWORK = {
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+}
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Achareh API",
     "VERSION": "1.0.0",
@@ -158,12 +167,6 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-}
-
-SPECTACULAR_SETTINGS = {
-    "TITLE": "Police Department API",
-    "DESCRIPTION": "API documentation for Police Department project",
-    "VERSION": "1.0.0",
 }
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
