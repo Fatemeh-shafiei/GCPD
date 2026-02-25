@@ -764,7 +764,7 @@ class ComplaintAssignmentTests(TestCase):
         self.assertNotEqual(complaint.assigned_officer.username, "inactive_officer")
 
     def test_assignment_handles_no_available_users(self):
-        """Test complaint creation works even when no specific cadets/officers are required."""
+        """Test complaint creation fails with proper error when no cadets/officers are available."""
         # Create a fresh complainant
         solo_complainant = User.objects.create_user(
             username="solo_complainant",
@@ -786,14 +786,12 @@ class ComplaintAssignmentTests(TestCase):
         }
         response = self.client.post(url, data, format='json')
 
-        # Complaint creation should succeed regardless of cadet/officer availability
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        complaint = Complaint.objects.get(pk=response.data['id'])
-        
-        # If cadets/officers exist, they should be assigned; otherwise None
-        # The key is that creation doesn't fail
-        self.assertIsNotNone(complaint)
-        self.assertEqual(complaint.submitter, solo_complainant)
+        # Complaint creation should fail with proper error when no cadets/officers exist
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("assigned_cadet", response.data)
+        self.assertIn("assigned_officer", response.data)
+        self.assertIn("No available cadets found", response.data["assigned_cadet"])
+        self.assertIn("No available officers found", response.data["assigned_officer"])
 
 
 
