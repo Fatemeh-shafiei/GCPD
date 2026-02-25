@@ -467,8 +467,6 @@ class Suspect(models.Model):
                 allowed_extensions=['jpg', 'jpeg', 'png', 'gif']
             )
         ],
-        verbose_name="عکس مظنون",
-        help_text="فرمت‌های مجاز: jpg, jpeg, png, gif"
     )
     
     
@@ -501,17 +499,11 @@ class Suspect(models.Model):
         permissions = [
             # View permissions
             ("view_suspects", "Can view suspects list"),
-            ("view_suspect_details", "Can view suspect details"),
             ("view_suspect_history", "Can view suspect status history"),
             
             # Add/Edit permissions
             ("add_suspect_to_case", "Can add suspect to case"),
             ("edit_suspect_info", "Can edit suspect information"),
-            
-            # Status change permissions
-            ("decide_investigation", "Can decide investigation outcome (acquit or send to sergeant)"),
-            ("mark_suspect_wanted", "Can mark suspect as wanted"),
-            ("mark_suspect_arrested", "Can mark suspect as arrested"),
             
         ]
 
