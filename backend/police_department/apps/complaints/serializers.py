@@ -47,6 +47,8 @@ class ComplaintSerializer(serializers.ModelSerializer):
         return value
 
     def validate_complainant_national_ids(self, ids):
+        if ids is None:
+            return []
         ids = [x.strip() for x in ids]
         if len(set(ids)) != len(ids):
             raise serializers.ValidationError("Duplicate national IDs in list.")
