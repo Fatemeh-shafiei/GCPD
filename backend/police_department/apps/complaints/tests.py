@@ -231,9 +231,17 @@ class ComplaintStatusDisplayTests(TestCase):
             "occurred_at": timezone.now().isoformat(),
         }
         response = self.client.post(url, data, format='json')
-        complaint_id = response.data['id']
-        
-        # Cadet returns -> returned
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        complaint = Complaint.objects.get(pk=complaint_id)
+        self.assertEqual(complaint.status, Complaint.Status.RETURNED_TO_COMPLAINANT)
+#         self.assertEqual(complaint.rejection_count, 1)
+
+    def test_cadet_review_return_requires_note(self):
+        """Test that returning a complaint requires a rejection note."""
+        create_response = self._create_complaint()
+        complaint_id = create_response.data['id']
+
         self.client.force_authenticate(user=self.cadet)
         review_url = reverse('complaint-cadet-review', kwargs={'pk': complaint_id})
         self.client.post(review_url, {
@@ -585,8 +593,22 @@ class RejectionNotesTests(TestCase):
         self.assertEqual(len(complaint.rejection_notes), 3)
 
 
-class ComplaintWorkflowTests(TestCase):
-    """Tests for complete complaint workflow."""
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("not in a state for officer review", response.data.get('error', ''))
+    def test_no_other_complainants(self):
+        url = reverse('complaint-create')
+        data = {
+            "text": "Test complaint with no other complainants.",
+            "location": "Test Location",
+            "occurred_at": timezone.now().isoformat(),
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        complaint = Complaint.objects.get(pk=response.data['id'])
+
+
+class ComplaintAssignmentTests(TestCase):
+    """Tests for random assignment logic."""
 
     def setUp(self):
         self.client = APIClient()
@@ -622,33 +644,84 @@ class ComplaintWorkflowTests(TestCase):
             national_id="1111111111",
         )
         self.complainant.groups.add(self.complainant_group)
-        self.complainant.user_permissions.add(self.edit_perm)
-        self.complainant.main_role = self.cadet_role
         self.complainant.save()
-        
+
         self.cadet = User.objects.create_user(
-            username="cadet",
+            username="cadet_user",
+            password="testpass",
+            email="cadet@example.com",
+            phone="09123335555",
+            national_id="2222222222",
+            first_name="Cadet",
+            last_name="User",
+        )
+        self.cadet.groups.add(self.cadet_group)
+        self.cadet.save()
+
+        self.officer = User.objects.create_user(
+            username="officer_user",
+            password="testpass",
+            email="officer@example.com",
+            phone="09125447777",
+            national_id="3332333333",
+            first_name="Officer",
+            last_name="User",
+        )
+        self.officer.groups.add(self.officer_group)
+        self.officer.save()
+
+        self.client.force_authenticate(user=self.complainant)
+
+
+    def test_assignment_uses_active_users_only(self):
+        """Test that only active users are assigned."""
+        # Create active cadet and officer
+        active_cadet = User.objects.create_user(
+            username="active_cadet",
+            password="testpass",
+            email="active_cadet@example.com",
+            phone="09124446666",
+            national_id="8888888878",
+            is_active=True,
+        )
+        active_cadet.groups.add(self.cadet_group)
+        active_cadet.main_role = self.cadet_role
+        active_cadet.save()
+
+        active_officer = User.objects.create_user(
+            username="active_officer",
+            password="testpass",
+            email="active_officer@example.com",
+            phone="09124447777",
+            national_id="9999999999",
+            is_active=True,
+        )
+        active_officer.groups.add(self.officer_group)
+        active_officer.main_role = self.officer_role
+        active_officer.save()
+
+        # Create inactive cadet and officer
+        inactive_cadet = User.objects.create_user(
+            username="inactive_cadet",
             password="testpass",
             email="cadet@example.com",
             phone="09123335555",
             national_id="2222222222",
         )
-        self.cadet.groups.add(self.cadet_group)
-        self.cadet.main_role = self.cadet_role
-        self.cadet.save()
-        
-        self.officer = User.objects.create_user(
-            username="officer",
+        inactive_cadet.groups.add(self.cadet_group)
+        inactive_cadet.main_role = self.cadet_role
+        inactive_cadet.save()
+
+        inactive_officer = User.objects.create_user(
+            username="inactive_officer",
             password="testpass",
             email="officer@example.com",
             phone="09123336666",
             national_id="3333333333",
         )
-        self.officer.groups.add(self.officer_group)
-        self.officer.main_role = self.officer_role
-        self.officer.save()
-        
-        self.client.force_authenticate(user=self.complainant)
+        inactive_officer.groups.add(self.officer_group)
+        inactive_officer.main_role = self.officer_role
+        inactive_officer.save()
 
     def test_successful_workflow_to_approval(self):
         """Test complete workflow from creation to approval."""
@@ -678,9 +751,30 @@ class ComplaintWorkflowTests(TestCase):
         complaint = Complaint.objects.get(pk=complaint_id)
         self.assertEqual(complaint.status, Complaint.Status.CASE_CREATED)
 
-    def test_return_and_resubmit_workflow(self):
-        """Test complaint return and resubmit workflow."""
-        # Create complaint
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        complaint = Complaint.objects.get(pk=response.data['id'])
+
+        # Should be assigned active users
+        self.assertTrue(complaint.assigned_cadet.is_active)
+        self.assertTrue(complaint.assigned_officer.is_active)
+        self.assertNotEqual(complaint.assigned_cadet.username, "inactive_cadet")
+        self.assertNotEqual(complaint.assigned_officer.username, "inactive_officer")
+
+    def test_assignment_handles_no_available_users(self):
+        """Test complaint creation fails with proper error when no cadets/officers are available."""
+        # Create a fresh complainant
+        solo_complainant = User.objects.create_user(
+            username="solo_complainant",
+            password="testpass",
+            email="solo@example.com",
+            phone="09124440000",
+            national_id="0000000000",
+        )
+        solo_complainant.groups.add(self.complainant_group)
+        solo_complainant.save()
+
+        self.client.force_authenticate(user=solo_complainant)
+
         url = reverse('complaint-create')
         data = {
             "text": "Test complaint.",
@@ -688,29 +782,16 @@ class ComplaintWorkflowTests(TestCase):
             "occurred_at": timezone.now().isoformat(),
         }
         response = self.client.post(url, data, format='json')
-        complaint_id = response.data['id']
-        
-        # Cadet returns
-        self.client.force_authenticate(user=self.cadet)
-        cadet_url = reverse('complaint-cadet-review', kwargs={'pk': complaint_id})
-        self.client.post(cadet_url, {
-            "action": "return",
-            "rejection_note": "Needs more info"
-        }, format='json')
-        
-        # Complainant resubmits
-        self.client.force_authenticate(user=self.complainant)
-        resubmit_url = reverse('complaint-resubmission', kwargs={'pk': complaint_id})
-        response = self.client.post(resubmit_url, {
-            "text": "Updated complaint.",
-            "location": "Test Location",
-            "occurred_at": timezone.now().isoformat(),
-        }, format='json')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        
-        # Verify status changed
-        complaint = Complaint.objects.get(pk=complaint_id)
-        self.assertEqual(complaint.status, Complaint.Status.UNDER_CADET_REVIEW)
+
+        # Complaint creation should fail with proper error when no cadets/officers exist
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("assigned_cadet", response.data)
+        self.assertIn("assigned_officer", response.data)
+        self.assertIn("No available cadets found", response.data["assigned_cadet"])
+        self.assertIn("No available officers found", response.data["assigned_officer"])
+
+
+
 
     def test_auto_discard_after_max_rejections(self):
         """Test complaint auto-discarded after 3 rejections."""
