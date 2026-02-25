@@ -99,3 +99,19 @@ class LoginSerializer(serializers.Serializer):
 
 
 # class RoleSerializer(serializers.ModelSerializer):
+
+
+class UserPublicSerializer(serializers.ModelSerializer):
+    role_name = serializers.CharField(source='main_role.name', read_only=True)
+    class Meta:
+        model = User
+        fields = [
+            'id', 
+            'username', 
+            'first_name', 
+            'last_name',
+            'national_id',
+            'main_role',
+            'role_name'
+        ]
+        read_only_fields = fields 
