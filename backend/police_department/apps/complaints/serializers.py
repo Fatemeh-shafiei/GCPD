@@ -47,6 +47,8 @@ class ComplaintSerializer(serializers.ModelSerializer):
         return value
 
     def validate_complainant_national_ids(self, ids):
+        if ids is None:
+            return []
         ids = [x.strip() for x in ids]
         if len(set(ids)) != len(ids):
             raise serializers.ValidationError("Duplicate national IDs in list.")
@@ -82,6 +84,16 @@ class ComplaintSerializer(serializers.ModelSerializer):
         # Get random cadet and officer, excluding submitter and complainants
         assigned_cadet = get_random_cadet(exclude_users=exclude_users)
         assigned_officer = get_random_officer(exclude_users=exclude_users)
+
+        # Validate that cadet and officer were found
+        errors = {}
+        if assigned_cadet is None:
+            errors["assigned_cadet"] = "No available cadets found to handle this complaint. Please contact support."
+        if assigned_officer is None:
+            errors["assigned_officer"] = "No available officers found to handle this complaint. Please contact support."
+
+        if errors:
+            raise serializers.ValidationError(errors)
 
         # Create complaint with all assignments
         complaint = Complaint.objects.create(
