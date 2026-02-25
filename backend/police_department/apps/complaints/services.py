@@ -18,10 +18,7 @@ def get_random_cadet(exclude_users=None):
                       Excludes submitter and users already assigned to other complaints.
 
     Returns:
-        A random active cadet User object.
-
-    Raises:
-        ValidationError: If no available cadets are found.
+        A random active cadet User object, or None if no cadets are available.
     """
     cadets = User.objects.filter(
         main_role__name__iexact='Cadet',
@@ -40,7 +37,7 @@ def get_random_cadet(exclude_users=None):
         cadets = cadets.exclude(id__in=excluded_ids)
 
     if not cadets.exists():
-        raise ValidationError("No available cadets found for assignment")
+        return None
 
     return random.choice(list(cadets))
 
@@ -54,10 +51,7 @@ def get_random_officer(exclude_users=None):
                       Excludes submitter and users already assigned to other complaints.
 
     Returns:
-        A random active officer User object.
-
-    Raises:
-        ValidationError: If no available officers are found.
+        A random active officer User object, or None if no officers are available.
     """
     officers = User.objects.filter(
         Q(main_role__name__iexact='Police Officer')
@@ -78,7 +72,7 @@ def get_random_officer(exclude_users=None):
         officers = officers.exclude(id__in=excluded_ids)
 
     if not officers.exists():
-        raise ValidationError("No available officers found for assignment")
+        return None
 
     return random.choice(list(officers))
 
