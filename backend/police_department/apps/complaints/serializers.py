@@ -85,6 +85,16 @@ class ComplaintSerializer(serializers.ModelSerializer):
         assigned_cadet = get_random_cadet(exclude_users=exclude_users)
         assigned_officer = get_random_officer(exclude_users=exclude_users)
 
+        # Validate that cadet and officer were found
+        errors = {}
+        if assigned_cadet is None:
+            errors["assigned_cadet"] = "No available cadets found to handle this complaint. Please contact support."
+        if assigned_officer is None:
+            errors["assigned_officer"] = "No available officers found to handle this complaint. Please contact support."
+
+        if errors:
+            raise serializers.ValidationError(errors)
+
         # Create complaint with all assignments
         complaint = Complaint.objects.create(
             submitter=submitter,
