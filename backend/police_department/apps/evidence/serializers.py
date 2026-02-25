@@ -50,7 +50,8 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
         if isinstance(obj, Biological):
             return {
                 "sample_type": obj.sample_type,
-                "images": obj.images,
+                "photos": self.context['request'].build_absolute_uri(obj.photos.url) if obj.photos else None,
+                "lab_report": self.context['request'].build_absolute_uri(obj.lab_report.url) if obj.lab_report else None,
                 "dna_result": obj.dna_result,
                 "database_match": obj.database_match_id,
                 "coroner": obj.coroner_id,
@@ -60,7 +61,8 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
             return {
                 "witness": obj.witness_id,
                 "transcript": obj.transcript,
-                "media_files": obj.media_files,
+                "recording": self.context['request'].build_absolute_uri(obj.recording.url) if obj.recording else None,
+                "documents": self.context['request'].build_absolute_uri(obj.documents.url) if obj.documents else None,
             }
 
         if isinstance(obj, Vehicle):
@@ -69,18 +71,25 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
                 "is_license": obj.is_license,
                 "model": obj.model,
                 "color": obj.color,
-                "images": obj.images,
+                "photos": self.context['request'].build_absolute_uri(obj.photos.url) if obj.photos else None,
+                "additional_images": self.context['request'].build_absolute_uri(obj.additional_images.url) if obj.additional_images else None,
+                "registration_doc": self.context['request'].build_absolute_uri(obj.registration_doc.url) if obj.registration_doc else None,
             }
 
         if isinstance(obj, Identification):
             return {
                 "owner": obj.owner_id,
                 "document_type": obj.document_type,
+                "document_scan": self.context['request'].build_absolute_uri(obj.document_scan.url) if obj.document_scan else None,
+                "document_photo": self.context['request'].build_absolute_uri(obj.document_photo.url) if obj.document_photo else None,
                 "key_values": obj.key_values,
             }
 
         if isinstance(obj, OtherEvidence):
-            return {"files": obj.files}
+            return {
+                "file_attachment": self.context['request'].build_absolute_uri(obj.file_attachment.url) if obj.file_attachment else None,
+                "image_attachment": self.context['request'].build_absolute_uri(obj.image_attachment.url) if obj.image_attachment else None,
+            }
 
         # If obj is a base Evidence instance, try to downcast by evidence_type:
         # (this uses one extra query; optimize in view with select_related if needed)
@@ -91,7 +100,8 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
             if child:
                 return {
                     "sample_type": child.sample_type,
-                    "images": child.images,
+                    "photos": self.context['request'].build_absolute_uri(child.photos.url) if child.photos else None,
+                    "lab_report": self.context['request'].build_absolute_uri(child.lab_report.url) if child.lab_report else None,
                     "dna_result": child.dna_result,
                     "database_match": child.database_match_id,
                     "coroner": child.coroner_id,
@@ -103,7 +113,8 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
                 return {
                     "witness": child.witness_id,
                     "transcript": child.transcript,
-                    "media_files": child.media_files,
+                    "recording": self.context['request'].build_absolute_uri(child.recording.url) if child.recording else None,
+                    "documents": self.context['request'].build_absolute_uri(child.documents.url) if child.documents else None,
                 }
 
         if et == EvidenceType.VEHICLE:
@@ -114,7 +125,9 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
                     "is_license": child.is_license,
                     "model": child.model,
                     "color": child.color,
-                    "images": child.images,
+                    "photos": self.context['request'].build_absolute_uri(child.photos.url) if child.photos else None,
+                    "additional_images": self.context['request'].build_absolute_uri(child.additional_images.url) if child.additional_images else None,
+                    "registration_doc": self.context['request'].build_absolute_uri(child.registration_doc.url) if child.registration_doc else None,
                 }
 
         if et == EvidenceType.IDENTIFICATION:
@@ -123,13 +136,18 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
                 return {
                     "owner": child.owner_id,
                     "document_type": child.document_type,
+                    "document_scan": self.context['request'].build_absolute_uri(child.document_scan.url) if child.document_scan else None,
+                    "document_photo": self.context['request'].build_absolute_uri(child.document_photo.url) if child.document_photo else None,
                     "key_values": child.key_values,
                 }
 
         if et == EvidenceType.OTHER:
             child = OtherEvidence.objects.filter(pk=obj.pk).first()
             if child:
-                return {"files": child.files}
+                return {
+                    "file_attachment": self.context['request'].build_absolute_uri(child.file_attachment.url) if child.file_attachment else None,
+                    "image_attachment": self.context['request'].build_absolute_uri(child.image_attachment.url) if child.image_attachment else None,
+                }
 
         return {}
 
@@ -147,7 +165,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
 
     # biological
     sample_type = serializers.ChoiceField(choices=Biological.SampleType.choices, required=False)
-    images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    photos = serializers.ImageField(required=False, allow_null=True)
+    lab_report = serializers.FileField(required=False, allow_null=True)
 
     # testimony
     witness_id = serializers.PrimaryKeyRelatedField(
@@ -157,14 +176,17 @@ class EvidenceCreateSerializer(serializers.Serializer):
         allow_null=True,
     )
     transcript = serializers.CharField(required=False, allow_blank=True)
-    media_files = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    recording = serializers.FileField(required=False, allow_null=True)
+    documents = serializers.FileField(required=False, allow_null=True)
 
     # vehicle
     number = serializers.CharField(required=False, allow_blank=False)
     is_license = serializers.BooleanField(required=False, default=True)
     model = serializers.CharField(required=False, allow_blank=True)
     color = serializers.CharField(required=False, allow_blank=True)
-    vehicle_images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    vehicle_photos = serializers.ImageField(required=False, allow_null=True)
+    vehicle_additional_images = serializers.ImageField(required=False, allow_null=True)
+    registration_doc = serializers.FileField(required=False, allow_null=True)
 
     # identification
     owner_id = serializers.PrimaryKeyRelatedField(
@@ -174,18 +196,21 @@ class EvidenceCreateSerializer(serializers.Serializer):
         allow_null=True,
     )
     document_type = serializers.ChoiceField(choices=Identification.DocumentType.choices, required=False)
+    document_scan = serializers.FileField(required=False, allow_null=True)
+    document_photo = serializers.ImageField(required=False, allow_null=True)
     key_values = serializers.DictField(required=False, default=dict)
 
     # other
-    files = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    file_attachment = serializers.FileField(required=False, allow_null=True)
+    image_attachment = serializers.ImageField(required=False, allow_null=True)
 
     COMMON_FIELDS = {"evidence_type", "case", "title", "description"}
     TYPE_FIELDS = {
-        EvidenceType.BIOLOGICAL: {"sample_type", "images"},
-        EvidenceType.TESTIMONY: {"witness_id", "transcript", "media_files"},
-        EvidenceType.VEHICLE: {"number", "is_license", "model", "color", "vehicle_images"},
-        EvidenceType.IDENTIFICATION: {"owner_id", "document_type", "key_values"},
-        EvidenceType.OTHER: {"files"},
+        EvidenceType.BIOLOGICAL: {"sample_type", "photos", "lab_report"},
+        EvidenceType.TESTIMONY: {"witness_id", "transcript", "recording", "documents"},
+        EvidenceType.VEHICLE: {"number", "is_license", "model", "color", "vehicle_photos", "vehicle_additional_images", "registration_doc"},
+        EvidenceType.IDENTIFICATION: {"owner_id", "document_type", "document_scan", "document_photo", "key_values"},
+        EvidenceType.OTHER: {"file_attachment", "image_attachment"},
     }
 
     def __init__(self, *args, **kwargs):
@@ -231,16 +256,13 @@ class EvidenceCreateSerializer(serializers.Serializer):
         if et == EvidenceType.BIOLOGICAL:
             if not attrs.get("sample_type"):
                 raise serializers.ValidationError({"sample_type": "sample_type is required for biological evidence."})
-            # optional: require at least one image
-            if len(attrs.get("images") or []) < 1:
-                raise serializers.ValidationError({"images": "At least one image is required for biological evidence."})
 
         elif et == EvidenceType.TESTIMONY:
             # choose your strictness:
             # require at least transcript or witness or media
-            if not attrs.get("witness") and not (attrs.get("transcript") or "").strip() and len(attrs.get("media_files") or []) == 0:
+            if not attrs.get("witness") and not (attrs.get("transcript") or "").strip() and not attrs.get("recording") and not attrs.get("documents"):
                 raise serializers.ValidationError({
-                    "non_field_errors": ["Provide at least one of witness_id, transcript, or media_files for testimony."]
+                    "non_field_errors": ["Provide at least one of witness_id, transcript, recording, or documents for testimony."]
                 })
 
         elif et == EvidenceType.VEHICLE:
@@ -252,8 +274,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"document_type": "document_type is required for identification evidence."})
 
         elif et == EvidenceType.OTHER:
-            if len(attrs.get("files") or []) < 1:
-                raise serializers.ValidationError({"files": "At least one file is required for other evidence."})
+            if not attrs.get("file_attachment") and not attrs.get("image_attachment"):
+                raise serializers.ValidationError({"non_field_errors": ["At least one file or image is required for other evidence."]})
 
         else:
             raise serializers.ValidationError({"evidence_type": "Unsupported evidence_type."})
@@ -289,7 +311,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 title=title,
                 description=description,
                 sample_type=validated_data.pop("sample_type"),
-                images=validated_data.pop("images", []),
+                photos=validated_data.pop("photos", None),
+                lab_report=validated_data.pop("lab_report", None),
                 recorded_by=user,
             )
             return obj  # child instance
@@ -301,7 +324,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 description=description,
                 witness=validated_data.pop("witness", None),
                 transcript=validated_data.pop("transcript", ""),
-                media_files=validated_data.pop("media_files", []),
+                recording=validated_data.pop("recording", None),
+                documents=validated_data.pop("documents", None),
                 recorded_by=user,
             )
             return obj
@@ -315,7 +339,9 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 is_license=validated_data.pop("is_license", True),
                 model=validated_data.pop("model", ""),
                 color=validated_data.pop("color", ""),
-                images=validated_data.pop("vehicle_images", []),
+                photos=validated_data.pop("vehicle_photos", None),
+                additional_images=validated_data.pop("vehicle_additional_images", None),
+                registration_doc=validated_data.pop("registration_doc", None),
                 recorded_by=user,
             )
             return obj
@@ -327,6 +353,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 description=description,
                 owner=validated_data.pop("owner", None),
                 document_type=validated_data.pop("document_type"),
+                document_scan=validated_data.pop("document_scan", None),
+                document_photo=validated_data.pop("document_photo", None),
                 key_values=validated_data.pop("key_values", {}),
                 recorded_by=user,
             )
@@ -337,7 +365,8 @@ class EvidenceCreateSerializer(serializers.Serializer):
                 case=case,
                 title=title,
                 description=description,
-                files=validated_data.pop("files", []),
+                file_attachment=validated_data.pop("file_attachment", None),
+                image_attachment=validated_data.pop("image_attachment", None),
                 recorded_by=user,
             )
             return obj
@@ -395,16 +424,31 @@ class CoronerBiologicalEvidenceSerializer(serializers.ModelSerializer):
     """
     case_title = serializers.CharField(source='case.title', read_only=True)
     case_location = serializers.CharField(source='case.location', read_only=True)
+    photos_url = serializers.SerializerMethodField()
+    lab_report_url = serializers.SerializerMethodField()
     
     class Meta:
         model = Biological
         fields = [
             'id', 'case', 'case_title', 'case_location',
-            'title', 'description', 'sample_type', 'images',
+            'title', 'description', 'sample_type', 'photos', 'photos_url',
+            'lab_report', 'lab_report_url',
             'dna_result', 'database_match', 'coroner', 'coroner_notes',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['case', 'created_at', 'updated_at', 'coroner', 'title', 'description']
+    
+    def get_photos_url(self, obj):
+        request = self.context.get('request')
+        if request and obj.photos:
+            return request.build_absolute_uri(obj.photos.url)
+        return None
+    
+    def get_lab_report_url(self, obj):
+        request = self.context.get('request')
+        if request and obj.lab_report:
+            return request.build_absolute_uri(obj.lab_report.url)
+        return None
 
     def validate(self, attrs):
         request = self.context.get("request")

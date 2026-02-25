@@ -1,7 +1,26 @@
 # evidence/models.py
+import os
+import uuid
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+
+
+def evidence_upload_path(instance, filename):
+    """Generate upload path for evidence files."""
+    # Get file extension
+    ext = filename.split('.')[-1] if '.' in filename else ''
+    # Generate unique filename
+    unique_filename = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
+    # Organize by evidence type and ID
+    return f"evidence/{instance.__class__.__name__.lower()}/{unique_filename}"
+
+
+def image_upload_path(instance, filename):
+    """Generate upload path for evidence images."""
+    ext = filename.split('.')[-1] if '.' in filename else ''
+    unique_filename = f"{uuid.uuid4()}.{ext}" if ext else uuid.uuid4().hex
+    return f"evidence/images/{instance.__class__.__name__.lower()}/{unique_filename}"
 
 
 class EvidenceType(models.TextChoices):
@@ -13,7 +32,7 @@ class EvidenceType(models.TextChoices):
     OTHER = "other", "Other"
 
 
-class BaseEvidence(models.Model):        
+class BaseEvidence(models.Model):
     # Case this evidence belongs to. Store case PK; when cases app is installed you can
     # add a ForeignKey to cases.Case and migrate, or resolve in app logic.
     case = models.ForeignKey(
@@ -43,7 +62,7 @@ class BaseEvidence(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
-        permissions = [('review_evidence', 'Can view evidence details'), 
+        permissions = [('review_evidence', 'Can view evidence details'),
                        ('submit_evidence', 'Can submit evidence'),
                        ('authority_view_evidence', 'Can view evidence details'),
                        ('edit_delete_evidence', 'Can edit evidence')]
@@ -71,7 +90,20 @@ class Testimony(Evidence):
         related_name="testimonies_given",
     )
     transcript = models.TextField(blank=True)
-    media_files = models.JSONField(default=list, blank=True, help_text="List of media file URLs or paths")
+    # Audio/video recordings of testimony
+    recording = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Audio or video recording of testimony"
+    )
+    # Supporting documents (e.g., signed statements)
+    documents = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Supporting documents"
+    )
 
     class Meta(Evidence.Meta):
         db_table = "evidence_testimony"
@@ -93,7 +125,20 @@ class Biological(Evidence):
         OTHER = "other", "Other"
 
     sample_type = models.CharField(max_length=20, choices=SampleType.choices)
-    images = models.JSONField(default=list, blank=True, help_text="Optional image URLs")
+    # Photos of the biological sample
+    photos = models.ImageField(
+        upload_to=image_upload_path,
+        blank=True,
+        null=True,
+        help_text="Photos of the biological sample"
+    )
+    # Lab report document
+    lab_report = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Laboratory analysis report"
+    )
     dna_result = models.TextField(blank=True)
     database_match = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -140,7 +185,27 @@ class Vehicle(Evidence):
     )
     model = models.CharField(max_length=120, blank=True)
     color = models.CharField(max_length=60, blank=True)
-    images = models.JSONField(default=list, blank=True)
+    # Photos of the vehicle
+    photos = models.ImageField(
+        upload_to=image_upload_path,
+        blank=True,
+        null=True,
+        help_text="Photos of the vehicle"
+    )
+    # Additional images (damage, interior, etc.)
+    additional_images = models.ImageField(
+        upload_to=image_upload_path,
+        blank=True,
+        null=True,
+        help_text="Additional images (damage, interior, etc.)"
+    )
+    # Registration documents
+    registration_doc = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Vehicle registration document"
+    )
 
     class Meta(Evidence.Meta):
         db_table = "evidence_vehicle"
@@ -172,6 +237,20 @@ class Identification(Evidence):
         related_name="identification_evidence_owned",
     )
     document_type = models.CharField(max_length=20, choices=DocumentType.choices)
+    # Scanned copy of the document
+    document_scan = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Scanned copy of the identification document"
+    )
+    # Photo of the document
+    document_photo = models.ImageField(
+        upload_to=image_upload_path,
+        blank=True,
+        null=True,
+        help_text="Photo of the identification document"
+    )
     key_values = models.JSONField(default=dict, blank=True, help_text="Document fields as key-value pairs")
 
     class Meta(Evidence.Meta):
@@ -186,7 +265,20 @@ class Identification(Evidence):
 
 class OtherEvidence(Evidence):
     """Other evidence (title/description plus optional files)."""
-    files = models.JSONField(default=list, blank=True, help_text="List of file URLs or paths")
+    # Main file attachment
+    file_attachment = models.FileField(
+        upload_to=evidence_upload_path,
+        blank=True,
+        null=True,
+        help_text="Main file attachment"
+    )
+    # Supporting images
+    image_attachment = models.ImageField(
+        upload_to=image_upload_path,
+        blank=True,
+        null=True,
+        help_text="Supporting image"
+    )
 
     class Meta(Evidence.Meta):
         db_table = "evidence_otherevidence"
