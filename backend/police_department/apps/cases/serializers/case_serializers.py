@@ -1,8 +1,8 @@
 from rest_framework import serializers
-from backend.police_department.apps.accounts.models import User
-from cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
-from complaints.models import Complaint
-from accounts.serializer import UserPublicSerializer
+from apps.accounts.models import User
+from apps.cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
+from apps.complaints.models import Complaint
+from apps.accounts.serializer import UserPublicSerializer
 
 
 class ComplaintBriefSerializer(serializers.ModelSerializer):

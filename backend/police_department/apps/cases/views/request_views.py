@@ -4,10 +4,10 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from backend.police_department.apps.accounts.models import User
-from cases.models import ComplainantRequest
-from cases.permissions import IsCadet, IsOwnerOrReadOnly, CanViewAllRequests
-from cases.serializers.request_serializers import (
+from apps.accounts.models import User
+from apps.cases.models import ComplainantRequest
+from apps.cases.permissions import IsCadet, IsOwnerOrReadOnly, CanViewAllRequests
+from apps.cases.serializers.request_serializers import (
     ComplainantRequestCreateSerializer,
     ComplainantRequestListSerializer,
     ComplainantRequestDetailSerializer,

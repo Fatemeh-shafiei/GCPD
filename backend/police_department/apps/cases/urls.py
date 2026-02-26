@@ -1,6 +1,6 @@
 from django.urls import path
 
-from cases.views.case_views import (
+from apps.cases.views.case_views import (
     PublicCaseListView,
     MyCaseListView,
     MyComplainantCaseListView,
@@ -8,7 +8,7 @@ from cases.views.case_views import (
     CrimeSceneCaseCreateView,
     CaseUpdateView,
 )
-from cases.views.suspect_views import (
+from apps.cases.views.suspect_views import (
     IntenseWantedSuspectListView,
     SuspectListView,
     CaseSuspectListView,
@@ -16,7 +16,7 @@ from cases.views.suspect_views import (
     CaseSuspectCreateView,
     SuspectUpdateView,
 )
-from cases.views.request_views import (
+from apps.cases.views.request_views import (
     CaseComplainantRequestCreateView,
     MyComplainantRequestListView,
     PendingComplainantRequestListView,

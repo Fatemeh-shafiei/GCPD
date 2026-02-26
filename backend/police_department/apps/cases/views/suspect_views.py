@@ -4,16 +4,16 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from cases.models import Suspect, BaseCase
-from cases.permissions import IsPoliceUser, IsDetective
-from cases.serializers.suspect_serializers import (
+from apps.cases.models import Suspect, BaseCase
+from apps.cases.permissions import IsPoliceUser, IsDetective
+from apps.cases.serializers.suspect_serializers import (
     SuspectListSerializer,
     SuspectDetailSerializer,
     SuspectCreateSerializer,
     SuspectUpdateSerializer,
     SuspectWantedSerializer,
 )
-from cases.views.case_views import CaseResolutionMixin
+from apps.cases.views.case_views import CaseResolutionMixin
 
 
 class IntenseWantedSuspectListView(generics.ListAPIView):

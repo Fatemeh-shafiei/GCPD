@@ -1,6 +1,6 @@
 from rest_framework import serializers
-from cases.models import BaseCase, Suspect
-from accounts.serializer import UserPublicSerializer
+from apps.cases.models import BaseCase, Suspect
+from apps.accounts.serializer import UserPublicSerializer
 
 
 class SuspectListSerializer(serializers.ModelSerializer):

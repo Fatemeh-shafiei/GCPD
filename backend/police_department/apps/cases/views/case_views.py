@@ -5,13 +5,13 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from cases.models import ComplaintCase, CrimeSceneCase, BaseCase
-from cases.permissions import (
+from apps.cases.models import ComplaintCase, CrimeSceneCase, BaseCase
+from apps.cases.permissions import (
     IsPoliceUser,
     CanChangeCasePublicStatus,
     IsDetective, IsSergeant,
 )
-from cases.serializers.case_serializers import (
+from apps.cases.serializers.case_serializers import (
     CaseAssignmentSerializer,
     ComplainantCaseDetailSerializer,
     ComplaintCaseDetailSerializer,
