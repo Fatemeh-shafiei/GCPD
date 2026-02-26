@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from .models import (
     Evidence,
+    EvidenceAttachment,
     EvidenceType,
     Biological,
     Testimony,
@@ -17,9 +18,19 @@ from drf_spectacular.utils import extend_schema_field
 
 
 
-# -----------------------
-# Read serializer (detail)
-# -----------------------
+class EvidenceAttachmentSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EvidenceAttachment
+        fields = ["id", "kind", "caption", "file_url", "created_at"]
+
+    def get_file_url(self, obj):
+        request = self.context.get("request")
+        if not obj.file:
+            return None
+        return request.build_absolute_uri(obj.file.url) if request else obj.file.url
+    
 class EvidenceDetailSerializer(serializers.ModelSerializer):
     def build_file_url(self, field):
         if not field:
@@ -28,6 +39,8 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
         url = field.url
         return request.build_absolute_uri(url) if request else url
     details = serializers.SerializerMethodField()
+    attachments = EvidenceAttachmentSerializer(many=True, read_only=True)
+
 
     class Meta:
         model = Evidence
@@ -41,6 +54,7 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "details",
+            "attachments",
         ]
         read_only_fields = fields
 
@@ -96,7 +110,48 @@ class EvidenceDetailSerializer(serializers.ModelSerializer):
         other = getattr(obj, "otherevidence", None)
         if other:
             return {}
-        return None
+        
+        et = getattr(obj, "evidence_type", None)
+
+        if et == EvidenceType.BIOLOGICAL:
+            child = Biological.objects.filter(pk=obj.pk).first()
+            if child:
+                return {
+                    "sample_type": child.sample_type,
+                    "images": child.images,
+                    "dna_result": child.dna_result,
+                    "database_match": child.database_match_id,
+                    "coroner": child.coroner_id,
+                }
+
+        if et == EvidenceType.TESTIMONY:
+            child = Testimony.objects.filter(pk=obj.pk).first()
+            if child:
+                return {
+                    "witness": child.witness_id,
+                    "transcript": child.transcript,
+                    "media_files": child.media_files,
+                }
+
+        if et == EvidenceType.VEHICLE:
+            child = Vehicle.objects.filter(pk=obj.pk).first()
+            if child:
+                return {
+                    "number": child.number,
+                    "is_license": child.is_license,
+                    "model": child.model,
+                    "color": child.color,
+                    "images": child.images,
+                }
+
+        if et == EvidenceType.IDENTIFICATION:
+            child = Identification.objects.filter(pk=obj.pk).first()
+            if child:
+                return {
+                    "owner": child.owner_id,
+                    "document_type": child.document_type,
+                    "key_values": child.key_values,
+                }
 
 # ------------------------
 # Write serializer (create)
@@ -221,17 +276,6 @@ class EvidenceCreateSerializer(serializers.Serializer):
 
         else:
             raise serializers.ValidationError({"evidence_type": "Unsupported evidence_type."})
-
-        # 4) Optional: restrict who can set witness/owner
-        # (remove these if you don't need them)
-        if et == EvidenceType.TESTIMONY and attrs.get("witness") is not None:
-            if not request.user.has_perm("evidence.set_witness"):
-                raise serializers.ValidationError({"witness_id": "You don't have permission to set witness_id."})
-
-        if et == EvidenceType.IDENTIFICATION and attrs.get("owner") is not None:
-            if not request.user.has_perm("evidence.set_owner"):
-                raise serializers.ValidationError({"owner_id": "You don't have permission to set owner_id."})
-
         return attrs
 
     def create(self, validated_data):
@@ -312,7 +356,6 @@ class EvidenceCreateSerializer(serializers.Serializer):
             return obj
 
         raise serializers.ValidationError({"evidence_type": "Unsupported evidence_type."})
-
 
 # ------------------------
 # Update serializer (PATCH/PUT)
@@ -410,18 +453,10 @@ class CoronerAssignedEvidenceSerializer(serializers.ModelSerializer):
     Serializer for listing biological evidence assigned to a coroner.
     """
     case_title = serializers.CharField(source='case.title', read_only=True)
-    sample_type_display = serializers.CharField(source='get_sample_type_display', read_only=True)
     
     class Meta:
         model = Biological
         fields = [
-            'id', 'title', 'description', 'sample_type', 'sample_type_display',
+            'id', 'title', 'description', 'sample_type',
             'case', 'case_title', 'coroner', 'created_at', 'updated_at'
         ]
-
-
-class BiologicalEvidenceApproveSerializer(serializers.ModelSerializer):
-
-    class Meta:
-        model = Biological
-        fields = ['title', 'description', '']

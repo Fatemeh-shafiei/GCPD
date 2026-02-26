@@ -1,11 +1,13 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from apps.cases.models import BaseCase
 from apps.cases.utils import get_cases_visible_to_user, is_case_visible_to_user
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-
+from rest_framework.views import APIView
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from rest_framework.response import Response
+from rest_framework import status
 from apps.accounts.permissions import HasPerm
 from .models import Evidence, Biological
 from .serializers import (
@@ -16,14 +18,87 @@ from .serializers import (
     CoronerAssignedEvidenceSerializer,
 )
 
+from drf_spectacular.utils import extend_schema, OpenApiExample
 
+@extend_schema(
+    request=EvidenceCreateSerializer,
+    responses={201: EvidenceDetailSerializer},
+    examples=[
+        OpenApiExample(
+            "Biological Evidence (JSON)",
+            request_only=True,
+            value={
+                "evidence_type": "biological",
+                "case": 1,
+                "title": "Blood sample",
+                "description": "Found at scene",
+                "sample_type": "blood",
+            },
+        ),
+        OpenApiExample(
+            "Testimony Evidence (JSON)",
+            request_only=True,
+            value={
+                "evidence_type": "testimony",
+                "case": 1,
+                "title": "Witness statement",
+                "description": "Eyewitness account",
+                "witness_id": 5,
+                "transcript": "The suspect was wearing...",
+            },
+        ),
+        OpenApiExample(
+            "Vehicle Evidence (JSON)",
+            request_only=True,
+            value={
+                "evidence_type": "vehicle",
+                "case": 1,
+                "title": "Suspect vehicle",
+                "description": "Found near scene",
+                "number": "ABC-1234",
+                "is_license": True,
+                "model": "Toyota Camry",
+                "color": "Black",
+            },
+        ),
+        OpenApiExample(
+            "Identification Evidence (JSON)",
+            request_only=True,
+            value={
+                "evidence_type": "identification",
+                "case": 1,
+                "title": "Found ID card",
+                "description": "National ID found at scene",
+                "document_type": "national_id",
+                "key_values": {"name": "John Doe", "number": "123456"},
+            },
+        ),
+        OpenApiExample(
+            "Other Evidence (JSON)",
+            request_only=True,
+            value={
+                "evidence_type": "other",
+                "case": 1,
+                "title": "Misc item",
+                "description": "Description of the other evidence",
+            },
+        ),
+    ],
+)
 class EvidenceCreateView(generics.CreateAPIView):
     permission_classes = [IsAuthenticated, HasPerm("evidence.submit_evidence")]
     serializer_class = EvidenceCreateSerializer
+    parser_classes = (JSONParser, MultiPartParser, FormParser)
 
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user)
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
+        # Your serializer already sets recorded_by=request.user internally
+        instance = serializer.save()
+
+        response_serializer = EvidenceDetailSerializer(instance, context={"request": request})
+        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 class EvidenceListByCaseView(generics.ListAPIView):
     permission_classes = [IsAuthenticated, HasPerm("evidence.review_evidence")]
@@ -46,6 +121,32 @@ class EvidenceListByCaseView(generics.ListAPIView):
 
         return qs
 
+class EvidenceAttachmentUploadView(APIView):
+    parser_classes = (MultiPartParser, FormParser)
+
+    def post(self, request, pk):
+        evidence = get_object_or_404(Evidence, pk=pk)
+
+        # permission check: ensure user can edit/submit evidence for that case
+        # (reuse your case visibility logic)
+
+        files = request.FILES.getlist("files")
+        if not files:
+            return Response({"detail": "Send files as 'files'."}, status=400)
+
+        kind = request.data.get("kind", EvidenceAttachment.Kind.OTHER)
+
+        created = []
+        for f in files:
+            att = EvidenceAttachment.objects.create(
+                evidence=evidence,
+                kind=kind,
+                file=f,
+            )
+            created.append(att)
+
+        data = EvidenceAttachmentSerializer(created, many=True, context={"request": request}).data
+        return Response(data, status=status.HTTP_201_CREATED)
 
 class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
     """
