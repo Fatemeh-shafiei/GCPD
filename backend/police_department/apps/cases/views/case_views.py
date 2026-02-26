@@ -514,7 +514,15 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
                 context={'request': request}
             )
             serializer.is_valid(raise_exception=True)
-            updated_case = serializer.save()
+            try:
+                updated_case = serializer.save()
+            except Exception as e:
+                print(f"Error in assignment: {e}")
+                print(f"Exception type: {type(e)}")
+                return Response(
+                    {"detail": str(e)},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             
             output_serializer = ComplaintCaseDetailSerializer(
                 updated_case, context={'request': request}

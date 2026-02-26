@@ -1,3 +1,4 @@
+from amqp import NotFound
 from rest_framework import serializers
 from apps.accounts.models import User
 from apps.cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
@@ -261,31 +262,37 @@ class CaseAssignmentSerializer(serializers.ModelSerializer):
             )
         return data
     
+    def get_target_user(self, user_id):
+        try:
+            return User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            raise NotFound(f"User with id {user_id} not found")
+    
     def update(self, instance, validated_data):
         user = self.context['request'].user
         
         # captain assignment
         if 'captain_id' in validated_data:
-            captain = User.objects.get(id=validated_data['captain_id'])
+            captain = self.get_target_user(validated_data['captain_id'])
             instance.assign_captain(captain, user)
 
         # detective assignment  
         if 'detective_id' in validated_data:
-            detective = User.objects.get(id=validated_data['detective_id'])
+            detective = self.get_target_user(validated_data['detective_id'])
             instance.assign_detective(detective, user)
 
         # sergeant assignment
         if 'sergeant_id' in validated_data:
-            sergeant = User.objects.get(id=validated_data['sergeant_id'])  
+            sergeant = self.get_target_user(validated_data['sergeant_id']) 
             instance.assign_sergeant(sergeant, user)
 
         # police officer assignment
         if 'police_officer_id' in validated_data:
-            officer = User.objects.get(id=validated_data['police_officer_id'])  
+            officer = self.get_target_user(validated_data['police_officer_id'])  
             instance.assign_police_officer(officer, user)
 
         # patrol officer assignment
         if 'patrol_officer_id' in validated_data:
-            patrol = User.objects.get(id=validated_data['patrol_officer_id']) 
+            patrol = self.get_target_user(validated_data['patrol_officer_id']) 
             instance.assign_patrol_officer(patrol, user)
         return instance
