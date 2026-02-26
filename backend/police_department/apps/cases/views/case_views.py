@@ -38,13 +38,20 @@ class CaseResolutionMixin:
         """
         Base queryset for all cases with common related fields optimized.
         """
-        return BaseCase.objects.select_related(
-            "detective",
-            "sergeant",
-            "captain",
-            "police_officer",
-            "patrol_officer",
-        ).prefetch_related("complainants", "suspects")
+        return (
+            BaseCase.objects.select_related(
+                "detective",
+                "sergeant",
+                "captain",
+                "police_officer",
+                "patrol_officer",
+            ).prefetch_related(
+                "complainants",
+                "suspects",
+                "crimescenecase__reporting_officer",
+                "complaintcase__complaint",
+            )
+        )
 
     def get_base_case_object(self):
         """
