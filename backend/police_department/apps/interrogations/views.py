@@ -16,7 +16,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from .permissions import (
     InterrogationReadPermission,
     InterrogationScorePermission,
-    InterrogationCaptainApprovePermission,
+    InterrogationApprovalPermission,
 )
 # Create your views here.
 
@@ -60,7 +60,7 @@ class InterrogationViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         """Use captain-approval permissions for PATCH on interrogation detail."""
         if self.action == "partial_update":
-            return [IsAuthenticated(), InterrogationCaptainApprovePermission()]
+            return [IsAuthenticated(), InterrogationApprovalPermission()]
         return [permission() for permission in self.permission_classes]
 
     def get_serializer_class(self):
@@ -90,10 +90,12 @@ class InterrogationViewSet(viewsets.ModelViewSet):
                 ],
             )
         )
-        # For captain PATCH approval, let object lookup succeed and let permission class
+        # For captain/chief PATCH approval, let object lookup succeed and let permission class
         # return 403 when status is not captain_review.
         if self.action == "partial_update":
             visibility_q |= Q(case__captain=user, case__captain__groups__name="Captain")
+            if user.groups.filter(name="Chief").exists():
+                visibility_q |= Q(pk__isnull=False)
         if user.groups.filter(name="Chief").exists():
             visibility_q |= Q(
                 status__in=[Interrogation.Status.CHIEF_REVIEW, Interrogation.Status.APPROVED]
@@ -115,12 +117,12 @@ class InterrogationViewSet(viewsets.ModelViewSet):
     )
     def partial_update(self, request, *args, **kwargs):
         """
-        Captain approval on the interrogation resource.
+        Captain/Chief approval on the interrogation resource.
 
         PATCH payload supports:
         - `approve` (required, must be true)
-        - `note` (optional): saved into `captain_note`
-        Approval is only allowed for assigned captain when status is `captain_review`.
+        - `note` (optional): saved into `captain_note` or `chief_note` based on turn.
+        Approval is only allowed when it is the caller's turn (captain_review/chief_review).
         """
         interrogation = self.get_object()
         unexpected_fields = set(request.data.keys()) - {"approve", "note"}
@@ -136,10 +138,32 @@ class InterrogationViewSet(viewsets.ModelViewSet):
         serializer = InterrogationCaptainApprovalSerializer(data=request.data, partial=False)
         serializer.is_valid(raise_exception=True)
 
-        interrogation._captain_approval_submitted = True
+        user = request.user
+        is_captain_turn = bool(
+            user.groups.filter(name="Captain").exists()
+            and interrogation.case_id
+            and interrogation.case.captain_id == user.id
+            and interrogation.status == Interrogation.Status.CAPTAIN_REVIEW
+        )
+        is_chief_turn = bool(
+            user.groups.filter(name="Chief").exists()
+            and interrogation.status == Interrogation.Status.CHIEF_REVIEW
+        )
+
+        if is_captain_turn:
+            interrogation._captain_approval_submitted = True
+        elif is_chief_turn:
+            interrogation._chief_approval_submitted = True
+
         if "note" in serializer.validated_data:
-            interrogation.captain_note = serializer.validated_data["note"]
-            interrogation.save(update_fields=["captain_note"])
+            if is_captain_turn:
+                interrogation.captain_note = serializer.validated_data["note"]
+                interrogation.save(update_fields=["captain_note"])
+            elif is_chief_turn:
+                interrogation.chief_note = serializer.validated_data["note"]
+                interrogation.save(update_fields=["chief_note"])
+            else:
+                interrogation.save()
         else:
             interrogation.save()
 

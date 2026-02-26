@@ -40,7 +40,7 @@ class InterrogationSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'suspect', 'suspect_username', 'case', 'case_title',
             'date_time', 'location', 'notes',
-            'status', 'captain_note',
+            'status', 'captain_note', 'chief_note',
             'detective_score', 'sergeant_score',
         ]
         read_only_fields = ['id']
@@ -64,7 +64,7 @@ class InterrogationScoreSerializer(serializers.Serializer):
 
 
 class InterrogationCaptainApprovalSerializer(serializers.Serializer):
-    """Serializer for captain approval of an interrogation."""
+    """Serializer for captain/chief approval of an interrogation."""
     approve = serializers.BooleanField(
         required=True,
         help_text="Set to true to approve the interrogation."
@@ -72,7 +72,7 @@ class InterrogationCaptainApprovalSerializer(serializers.Serializer):
     note = serializers.CharField(
         required=False,
         allow_blank=True,
-        help_text="Optional captain note recorded with the approval decision."
+        help_text="Optional approval note recorded for the current approver (captain/chief)."
     )
 
     def validate_approve(self, value):

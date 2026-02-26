@@ -3,7 +3,7 @@ from django.db.models.signals import pre_save, post_save
 from django.dispatch import receiver
 
 from .models import Interrogation
-from apps.cases.models import Suspect
+from apps.cases.models import BaseCase, Suspect
 
 
 @receiver(post_save, sender=Interrogation)
@@ -32,6 +32,47 @@ def move_to_chief_review_after_captain_approval(sender, instance, **kwargs):
         and instance.status == Interrogation.Status.CAPTAIN_REVIEW
     ):
         sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.CHIEF_REVIEW)
+
+
+@receiver(post_save, sender=Interrogation)
+def move_to_approved_after_chief_approval(sender, instance, **kwargs):
+    """
+    Finalize interrogation after chief approval.
+    """
+    if (
+        getattr(instance, "_chief_approval_submitted", False)
+        and instance.status == Interrogation.Status.CHIEF_REVIEW
+    ):
+        sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.APPROVED)
+
+
+@receiver(post_save, sender=Interrogation)
+def move_case_to_pretrial_when_all_suspects_interrogated(sender, instance, created, **kwargs):
+    """
+    Move case to pre-trial preparation once every suspect in the case has a final
+    approved interrogation.
+    """
+    if instance.status != Interrogation.Status.APPROVED:
+        return
+
+    suspects_qs = Suspect.objects.filter(case=instance.case)
+    if not suspects_qs.exists():
+        return
+
+    approved_suspect_ids = sender.objects.filter(
+        case=instance.case,
+        status=Interrogation.Status.APPROVED,
+        suspect_id__isnull=False,
+    ).values_list("suspect_id", flat=True).distinct()
+
+    all_suspects_interrogated = not suspects_qs.exclude(user_id__in=approved_suspect_ids).exists()
+    if not all_suspects_interrogated:
+        return
+
+    if instance.case.status == BaseCase.Status.PRE_TRIAL_PREPARATION:
+        return
+
+    BaseCase.objects.filter(pk=instance.case_id).update(status=BaseCase.Status.PRE_TRIAL_PREPARATION)
 
 
 @receiver(pre_save, sender=Suspect)
