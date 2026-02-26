@@ -332,3 +332,48 @@ class InterrogationCreationSignalTests(TestCase):
             Interrogation.objects.filter(case=self.case, suspect=self.suspect_user).count(),
             1,
         )
+
+    def test_case_moves_to_pretrial_when_all_suspects_arrested(self):
+        suspect_user_2 = self._create_user("suspect_sig_2", 26)
+        suspect1 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.WANTED,
+        )
+        suspect2 = Suspect.objects.create(
+            case=self.case,
+            user=suspect_user_2,
+            crime_level=3,
+            status=Suspect.Status.WANTED,
+        )
+
+        suspect1.transition_to(Suspect.Status.ARRESTED)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.CREATED)
+
+        suspect2.transition_to(Suspect.Status.ARRESTED)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.PRE_TRIAL_PREPARATION)
+
+    def test_case_does_not_move_to_pretrial_if_any_suspect_not_arrested(self):
+        suspect_user_2 = self._create_user("suspect_sig_3", 27)
+        suspect1 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.ARRESTED,
+        )
+        suspect2 = Suspect.objects.create(
+            case=self.case,
+            user=suspect_user_2,
+            crime_level=3,
+            status=Suspect.Status.UNDER_DETECTIVE_INVESTIGATION,
+        )
+
+        suspect1.notes = "already arrested"
+        suspect1.save()
+
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.CREATED)
+        self.assertNotEqual(suspect2.status, Suspect.Status.ARRESTED)
