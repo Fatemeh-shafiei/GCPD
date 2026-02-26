@@ -9,6 +9,10 @@ RBAC = {
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "rewards.submit_reward_report",
+            "rewards.view_own_reward_report",
+            "rewards.edit_own_reward_report",
+            "rewards.view_own_reward",
         ],
     },
     "Police Officer": {
@@ -18,6 +22,12 @@ RBAC = {
             "evidence.edit_delete_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "rewards.view_reward_report_queue",
+            "rewards.review_reward_report",
+            "rewards.review_reward_report_officer",
+            "rewards.view_reward",
+            "rewards.lookup_reward_by_code",
+            "rewards.deactivate_reward_code",
         ],
     },
     "Patrol Officer": {
@@ -28,6 +38,7 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "rewards.lookup_reward_by_code",
         ],
     },
     "Cadet": {
@@ -46,6 +57,12 @@ RBAC = {
             "board.edit_access_board",
             "board.supervise_board",
             "interrogations.score_interrogation",
+            "rewards.view_reward_report_queue",
+            "rewards.review_reward_report",
+            "rewards.review_reward_report_investigator",
+            "rewards.convert_reward_report_to_evidence",
+            "rewards.view_reward",
+            "rewards.lookup_reward_by_code",
         ],
     },
     "Sergeant": {
@@ -54,6 +71,7 @@ RBAC = {
             "complaints.submit_complaint",
             "complaints.edit_complaint",
             "interrogations.score_interrogation",
+            "rewards.lookup_reward_by_code",
 
         ],
     },
@@ -72,6 +90,7 @@ RBAC = {
             "complaints.edit_complaint",
             "interrogations.review_interrogation",
             "interrogations.approve_interrogation",
+            "rewards.lookup_reward_by_code",
         ],
     },
     "Captain": {
@@ -80,6 +99,7 @@ RBAC = {
             "interrogations.approve_interrogation",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "rewards.lookup_reward_by_code",
 
         ],
     },
