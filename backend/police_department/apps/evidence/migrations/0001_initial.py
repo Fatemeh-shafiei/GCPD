@@ -78,8 +78,8 @@ class Migration(migrations.Migration):
             fields=[
                 ('evidence_ptr', models.OneToOneField(auto_created=True, on_delete=django.db.models.deletion.CASCADE, parent_link=True, primary_key=True, serialize=False, to='evidence.evidence')),
                 ('sample_type', models.CharField(choices=[('blood', 'Blood'), ('hair', 'Hair'), ('fingerprint', 'Fingerprint'), ('dna', 'DNA'), ('other', 'Other')], max_length=20)),
-                ('photos', models.ImageField(blank=True, help_text='Photos of the biological sample', null=True, upload_to=apps.evidence.models.image_upload_path, validators=[django.core.validators.FileExtensionValidator(['jpg', 'jpeg', 'png', 'webp']), apps.evidence.models.validate_file_size_5mb])),
-                ('lab_report', models.FileField(blank=True, help_text='Laboratory analysis report', null=True, upload_to=apps.evidence.models.evidence_upload_path, validators=[django.core.validators.FileExtensionValidator(['pdf', 'doc', 'docx', 'txt']), apps.evidence.models.validate_file_size_5mb])),
+                ('photos', models.ImageField(blank=True, help_text='Photos of the biological sample', null=True, upload_to=apps.evidence.models.image_upload_path, validators=[django.core.validators.FileExtensionValidator(['jpg', 'jpeg', 'png', 'webp']), apps.evidence.models.validate_file_size_20mb])),
+                ('lab_report', models.FileField(blank=True, help_text='Laboratory analysis report', null=True, upload_to=apps.evidence.models.evidence_upload_path, validators=[django.core.validators.FileExtensionValidator(['pdf', 'doc', 'docx', 'txt']), apps.evidence.models.validate_file_size_20mb])),
                 ('dna_result', models.TextField(blank=True)),
                 ('coroner_notes', models.TextField(blank=True, help_text='Additional notes added by coroner')),
                 ('coroner', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='biological_evidence_coronered', to=settings.AUTH_USER_MODEL)),
