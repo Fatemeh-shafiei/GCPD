@@ -7,10 +7,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 
 
-def validate_file_size_5mb(f):
-    max_size = 5 * 1024 * 1024  # 5MB
-    if f and f.size > max_size:
-        raise ValidationError("File too large (max 5MB).")
 def _case_part(instance):
     # works for Evidence children (case_id), and EvidenceFile (evidence.case_id)
     case_id = getattr(instance, "case_id", None)
@@ -32,6 +28,31 @@ def image_upload_path(instance, filename):
     model = instance.__class__.__name__.lower()
     return f"evidence/{_case_part(instance)}/{model}/images/{unique}"
 
+def validate_file_size_20mb(f):
+    max_size = 20 * 1024 * 1024
+    if f and f.size > max_size:
+        raise ValidationError("File too large (max 20MB).")
+
+class EvidenceAttachment(models.Model):
+    class Kind(models.TextChoices):
+        IMAGE = "image", "Image"
+        VIDEO = "video", "Video"
+        AUDIO = "audio", "Audio"
+        DOCUMENT = "document", "Document"
+        OTHER = "other", "Other"
+
+    evidence = models.ForeignKey(
+        "evidence.Evidence",
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.OTHER)
+    file = models.FileField(
+        upload_to=evidence_upload_path,
+        validators=[validate_file_size_20mb],
+    )
+    caption = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 class EvidenceType(models.TextChoices):
     """Type of evidence for polymorphic handling."""
     TESTIMONY = "testimony", "Testimony"
@@ -141,7 +162,7 @@ class Biological(Evidence):
         null=True,
         validators=[
             FileExtensionValidator(["jpg", "jpeg", "png", "webp"]),
-            validate_file_size_5mb,
+            validate_file_size_20mb,
         ],
         help_text="Photos of the biological sample",
     )
@@ -152,7 +173,7 @@ class Biological(Evidence):
         null=True,
         validators=[
             FileExtensionValidator(["pdf", "doc", "docx", "txt"]),
-            validate_file_size_5mb,
+            validate_file_size_20mb,
         ],
         help_text="Laboratory analysis report",
     )
@@ -286,8 +307,3 @@ class OtherEvidence(Evidence):
             self.evidence_type = EvidenceType.OTHER
         super().save(*args, **kwargs)
         
-# class EvidenceFile(models.Model):
-#     evidence = models.ForeignKey(Evidence, on_delete=models.CASCADE, related_name="files")
-#     file = models.FileField(upload_to=evidence_upload_path)
-#     file_type = models.CharField(max_length=20)  # e.g. "photo", "document"
-#     uploaded_at = models.DateTimeField(auto_now_add=True)

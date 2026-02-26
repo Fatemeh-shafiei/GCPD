@@ -3,5 +3,7 @@ import threading
 import time
 
 class CasesConfig(AppConfig):
-    default_auto_field = 'django.db.models.BigAutoField'
     name = 'apps.cases'
+    def ready(self):
+        print("✅ CasesConfig.ready() ran")
+        import apps.cases.signal
