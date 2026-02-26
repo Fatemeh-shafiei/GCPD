@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from backend.police_department.apps.accounts.models import User
 from cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
 from complaints.models import Complaint
 from accounts.serializer import UserPublicSerializer
@@ -102,7 +103,7 @@ class CaseStatusUpdateSerializer(serializers.ModelSerializer):
     )
     
     class Meta:
-        model = ComplaintCase
+        model = BaseCase
         fields = ['status', 'rejection_reason']
     
     def validate(self, data):
@@ -264,22 +265,26 @@ class CaseAssignmentSerializer(serializers.ModelSerializer):
         
         # captain assignment
         if 'captain_id' in validated_data:
-            instance.assign_captain(validated_data['captain_id'], user)
-        
-        # detective assignment
+            captain = User.objects.get(id=validated_data['captain_id'])
+            instance.assign_captain(captain, user)
+
+        # detective assignment  
         if 'detective_id' in validated_data:
-            instance.assign_detective(validated_data['detective_id'], user)
-        
+            detective = User.objects.get(id=validated_data['detective_id'])
+            instance.assign_detective(detective, user)
+
         # sergeant assignment
         if 'sergeant_id' in validated_data:
-            instance.assign_sergeant(validated_data['sergeant_id'], user)
-        
+            sergeant = User.objects.get(id=validated_data['sergeant_id'])  
+            instance.assign_sergeant(sergeant, user)
+
         # police officer assignment
         if 'police_officer_id' in validated_data:
-            instance.assign_police_officer(validated_data['police_officer_id'], user)
-        
+            officer = User.objects.get(id=validated_data['police_officer_id'])  
+            instance.assign_police_officer(officer, user)
+
         # patrol officer assignment
         if 'patrol_officer_id' in validated_data:
-            instance.assign_patrol_officer(validated_data['patrol_officer_id'], user)
-        
+            patrol = User.objects.get(id=validated_data['patrol_officer_id']) 
+            instance.assign_patrol_officer(patrol, user)
         return instance
