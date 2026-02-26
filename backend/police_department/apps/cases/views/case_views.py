@@ -1,5 +1,3 @@
-from itertools import chain
-
 from django.db.models import Q
 from django.http import Http404
 
@@ -16,15 +14,85 @@ from cases.permissions import (
     IsSergeant,
 )
 from cases.serializers.case_serializers import (
-    ComplaintCaseListSerializer,
     ComplaintCaseDetailSerializer,
-    CrimeSceneCaseListSerializer,
     CrimeSceneCaseDetailSerializer,
     CrimeSceneCaseCreateSerializer,
     CaseStatusUpdateSerializer,
     CaseListSerializer,
     SetPublicSerializer,
 )
+
+
+class CaseResolutionMixin:
+    """
+    Mixin providing common helpers for resolving cases across different views.
+
+    It centralizes the logic for:
+    - Getting a base case queryset with common optimizations.
+    - Resolving the concrete case subclass (ComplaintCase or CrimeSceneCase).
+    """
+
+    lookup_field = "pk"
+
+    def get_base_case_queryset(self):
+        """
+        Base queryset for all cases with common related fields optimized.
+        """
+        return BaseCase.objects.select_related(
+            "detective",
+            "sergeant",
+            "captain",
+            "police_officer",
+            "patrol_officer",
+        ).prefetch_related("complainants", "suspects")
+
+    def get_base_case_object(self):
+        """
+        Return the `BaseCase` instance for the given lookup or raise 404.
+        """
+        pk = self.kwargs.get(self.lookup_field)
+        try:
+            return self.get_base_case_queryset().get(pk=pk)
+        except BaseCase.DoesNotExist:
+            raise Http404
+
+    def get_concrete_case_object(self):
+        """
+        Return the concrete case instance (ComplaintCase or CrimeSceneCase)
+        based on the `case_type` of the underlying `BaseCase`.
+        """
+        base_case = self.get_base_case_object()
+
+        if base_case.case_type == BaseCase.CaseType.COMPLAINT:
+            return (
+                ComplaintCase.objects.select_related(
+                    "detective",
+                    "sergeant",
+                    "captain",
+                    "police_officer",
+                    "patrol_officer",
+                    "complaint",
+                )
+                .prefetch_related("complainants", "suspects")
+                .get(pk=base_case.pk)
+            )
+
+        if base_case.case_type == BaseCase.CaseType.CRIME_SCENE:
+            return (
+                CrimeSceneCase.objects.select_related(
+                    "detective",
+                    "sergeant",
+                    "captain",
+                    "police_officer",
+                    "patrol_officer",
+                    "reporting_officer",
+                )
+                .prefetch_related("complainants", "suspects")
+                .get(pk=base_case.pk)
+            )
+
+        # Fallback to base case if type is unexpected
+        return base_case
 
 
 class PublicCaseListView(generics.ListAPIView):
@@ -40,24 +108,16 @@ class PublicCaseListView(generics.ListAPIView):
 
     def get_queryset(self):
         """
-        Return combined list of public complaint and crime scene cases,
-        optimized with `select_related` and `prefetch_related`.
+        Return a single queryset of public cases using `BaseCase`.
+
+        Using a single queryset preserves pagination and filtering behavior.
         """
-        complaint_qs = (
-            ComplaintCase.objects.filter(is_public=True)
+        return (
+            BaseCase.objects.filter(is_public=True)
             .select_related("captain")
             .prefetch_related("complainants", "suspects")
+            .order_by("-created_at")
         )
-
-        crime_scene_qs = (
-            CrimeSceneCase.objects.filter(is_public=True)
-            .select_related("captain")
-            .prefetch_related("complainants", "suspects")
-        )
-
-        combined = list(chain(complaint_qs, crime_scene_qs))
-        combined.sort(key=lambda c: c.created_at, reverse=True)
-        return combined
 
 
 class MyCaseListView(generics.ListAPIView):
@@ -73,8 +133,8 @@ class MyCaseListView(generics.ListAPIView):
 
     def get_queryset(self):
         """
-        Return distinct list of cases where current user is involved as
-        police personnel, ordered by `-created_at`.
+        Return a queryset of cases where the user is involved as police,
+        ordered by `-created_at`.
         """
         user = self.request.user
 
@@ -86,23 +146,13 @@ class MyCaseListView(generics.ListAPIView):
             | Q(patrol_officer=user)
         )
 
-        complaint_qs = (
-            ComplaintCase.objects.filter(base_filter)
-            .select_related("captain", "detective", "sergeant")
+        return (
+            BaseCase.objects.filter(base_filter)
+            .select_related("detective", "sergeant", "captain")
             .prefetch_related("complainants", "suspects")
+            .order_by("-created_at")
             .distinct()
         )
-
-        crime_scene_qs = (
-            CrimeSceneCase.objects.filter(base_filter)
-            .select_related("captain", "detective", "sergeant", "reporting_officer")
-            .prefetch_related("complainants", "suspects")
-            .distinct()
-        )
-
-        combined = list(chain(complaint_qs, crime_scene_qs))
-        combined.sort(key=lambda c: c.created_at, reverse=True)
-        return combined
 
 
 class MyComplainantCaseListView(generics.ListAPIView):
@@ -117,28 +167,19 @@ class MyComplainantCaseListView(generics.ListAPIView):
 
     def get_queryset(self):
         """
-        Return cases where current user is in the `complainants` relation.
+        Return a queryset of cases where current user is in `complainants`.
         """
         user = self.request.user
 
-        complaint_qs = (
-            ComplaintCase.objects.filter(complainants=user)
+        return (
+            BaseCase.objects.filter(complainants=user)
             .select_related("captain")
             .prefetch_related("complainants", "suspects")
+            .order_by("-created_at")
         )
 
-        crime_scene_qs = (
-            CrimeSceneCase.objects.filter(complainants=user)
-            .select_related("captain", "reporting_officer")
-            .prefetch_related("complainants", "suspects")
-        )
 
-        combined = list(chain(complaint_qs, crime_scene_qs))
-        combined.sort(key=lambda c: c.created_at, reverse=True)
-        return combined
-
-
-class CaseDetailView(generics.RetrieveAPIView):
+class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
     """
     Retrieve details of a single case (complaint or crime scene).
 
@@ -161,46 +202,12 @@ class CaseDetailView(generics.RetrieveAPIView):
 
     def get_object(self):
         """
-        Resolve case by ID across both ComplaintCase and CrimeSceneCase,
-        apply object-level access checks, and cache the result.
+        Resolve case by ID, apply object-level access checks, and cache it.
         """
         if self._case_instance is not None:
             return self._case_instance
 
-        pk = self.kwargs.get(self.lookup_field)
-        case = None
-
-        # Try complaint case first
-        try:
-            case = (
-                ComplaintCase.objects.select_related(
-                    "detective",
-                    "sergeant",
-                    "captain",
-                    "police_officer",
-                    "patrol_officer",
-                    "complaint",
-                )
-                .prefetch_related("complainants", "suspects")
-                .get(pk=pk)
-            )
-        except ComplaintCase.DoesNotExist:
-            # Fallback to crime scene case
-            try:
-                case = (
-                    CrimeSceneCase.objects.select_related(
-                        "detective",
-                        "sergeant",
-                        "captain",
-                        "police_officer",
-                        "patrol_officer",
-                        "reporting_officer",
-                    )
-                    .prefetch_related("complainants", "suspects")
-                    .get(pk=pk)
-                )
-            except CrimeSceneCase.DoesNotExist:
-                raise Http404
+        case = self.get_concrete_case_object()
 
         request = self.request
         user = request.user
@@ -277,7 +284,7 @@ class CrimeSceneCaseCreateView(generics.CreateAPIView):
         serializer.save()
 
 
-class CaseUpdateView(generics.UpdateAPIView):
+class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
     """
     Update case fields via PATCH.
 
@@ -306,46 +313,13 @@ class CaseUpdateView(generics.UpdateAPIView):
 
     def get_object(self):
         """
-        Resolve case by ID across both ComplaintCase and CrimeSceneCase,
-        optimized with relations, and cache the result.
+        Use the shared mixin to resolve the concrete case object.
         """
         if self._case_instance is not None:
             return self._case_instance
 
-        pk = self.kwargs.get(self.lookup_field)
-
-        try:
-            case = (
-                ComplaintCase.objects.select_related(
-                    "detective",
-                    "sergeant",
-                    "captain",
-                    "police_officer",
-                    "patrol_officer",
-                    "complaint",
-                )
-                .prefetch_related("complainants", "suspects")
-                .get(pk=pk)
-            )
-        except ComplaintCase.DoesNotExist:
-            try:
-                case = (
-                    CrimeSceneCase.objects.select_related(
-                        "detective",
-                        "sergeant",
-                        "captain",
-                        "police_officer",
-                        "patrol_officer",
-                        "reporting_officer",
-                    )
-                    .prefetch_related("complainants", "suspects")
-                    .get(pk=pk)
-                )
-            except CrimeSceneCase.DoesNotExist:
-                raise Http404
-
-        self._case_instance = case
-        return case
+        self._case_instance = self.get_concrete_case_object()
+        return self._case_instance
 
     def get_operation_type(self):
         """
