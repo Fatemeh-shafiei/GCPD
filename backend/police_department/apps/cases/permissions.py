@@ -7,7 +7,7 @@ class IsDetective(permissions.BasePermission):
     Used for: suspect operations, investigation actions
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_detective')
+        return request.user.main_role.has_perm('cases.can_be_detective')
 
 
 class IsSergeant(permissions.BasePermission):
@@ -16,7 +16,7 @@ class IsSergeant(permissions.BasePermission):
     Used for: reviewing suspects, marking wanted
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_sergeant')
+        return request.user.main_role.has_perm('cases.can_be_sergeant')
 
 
 class IsCaptain(permissions.BasePermission):
@@ -25,7 +25,7 @@ class IsCaptain(permissions.BasePermission):
     Used for: case management, assignments
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_captain')
+        return request.user.main_role.has_perm('cases.can_be_captain')
 
 
 class IsPoliceOfficer(permissions.BasePermission):
@@ -34,7 +34,7 @@ class IsPoliceOfficer(permissions.BasePermission):
     Used for: creating crime scene cases
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_police_officer')
+        return request.user.main_role.has_perm('cases.can_be_police_officer')
 
 
 class IsPatrolOfficer(permissions.BasePermission):
@@ -43,7 +43,7 @@ class IsPatrolOfficer(permissions.BasePermission):
     Used for: creating crime scene cases
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_patrol_officer')
+        return request.user.main_role.has_perm('cases.can_be_patrol_officer')
 
 
 class IsPoliceOrPatrolOfficer(permissions.BasePermission):
@@ -52,8 +52,8 @@ class IsPoliceOrPatrolOfficer(permissions.BasePermission):
     Used for: creating crime scene cases
     """
     def has_permission(self, request, view):
-        return (request.user.has_perm('cases.can_be_police_officer') or 
-                request.user.has_perm('cases.can_be_patrol_officer'))
+        return (request.user.main_role.has_perm('cases.can_be_police_officer') or 
+                request.user.main_role.has_perm('cases.can_be_patrol_officer'))
 
 
 class IsCadet(permissions.BasePermission):
@@ -62,7 +62,7 @@ class IsCadet(permissions.BasePermission):
     Used for: reviewing complainant requests
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.review_complainant_request')
+        return request.user.main_role.has_perm('cases.review_complainant_request')
 
 
 class IsPoliceChief(permissions.BasePermission):
@@ -71,7 +71,7 @@ class IsPoliceChief(permissions.BasePermission):
     Used for: assigning captain to cases
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.assign_captain')
+        return request.user.main_role.has_perm('cases.assign_captain')
 
 
 # ========== Assignment Permissions ==========
@@ -81,7 +81,7 @@ class CanAssignCaptain(permissions.BasePermission):
     Can assign captain to case (police chief only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.assign_captain')
+        return request.user.main_role.has_perm('cases.assign_captain')
 
 
 class CanAssignDetective(permissions.BasePermission):
@@ -89,7 +89,7 @@ class CanAssignDetective(permissions.BasePermission):
     Can assign detective to case (captain only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.assign_detective')
+        return request.user.main_role.has_perm('cases.assign_detective')
 
 
 class CanAssignSergeant(permissions.BasePermission):
@@ -97,7 +97,7 @@ class CanAssignSergeant(permissions.BasePermission):
     Can assign sergeant to case (captain only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.assign_sergeant')
+        return request.user.main_role.has_perm('cases.assign_sergeant')
 
 
 class CanAssignPoliceOfficer(permissions.BasePermission):
@@ -105,7 +105,7 @@ class CanAssignPoliceOfficer(permissions.BasePermission):
     Can assign police officer to case (detective only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_detective')
+        return request.user.main_role.has_perm('cases.can_be_detective')
 
 
 class CanAssignPatrolOfficer(permissions.BasePermission):
@@ -113,7 +113,7 @@ class CanAssignPatrolOfficer(permissions.BasePermission):
     Can assign patrol officer to case (detective only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.can_be_detective')
+        return request.user.main_role.has_perm('cases.can_be_detective')
 
 
 # ========== Suspect Permissions ==========
@@ -123,7 +123,7 @@ class CanAddSuspectToCase(permissions.BasePermission):
     Can add suspect to case (detective only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.add_suspect_to_case')
+        return request.user.main_role.has_perm('cases.add_suspect_to_case')
 
 
 class CanEditSuspectInfo(permissions.BasePermission):
@@ -131,7 +131,7 @@ class CanEditSuspectInfo(permissions.BasePermission):
     Can edit suspect information (detective only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.edit_suspect_info')
+        return request.user.main_role.has_perm('cases.edit_suspect_info')
 
 
 class CanDecideInvestigation(permissions.BasePermission):
@@ -140,7 +140,7 @@ class CanDecideInvestigation(permissions.BasePermission):
     Used for: acquitting suspect or sending to sergeant
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.decide_investigation')
+        return request.user.main_role.has_perm('cases.decide_investigation')
 
 
 class CanMarkSuspectWanted(permissions.BasePermission):
@@ -148,7 +148,7 @@ class CanMarkSuspectWanted(permissions.BasePermission):
     Can mark suspect as wanted (sergeant only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.mark_suspect_wanted')
+        return request.user.main_role.has_perm('cases.mark_suspect_wanted')
 
 
 class CanMarkSuspectArrested(permissions.BasePermission):
@@ -156,7 +156,7 @@ class CanMarkSuspectArrested(permissions.BasePermission):
     Can mark suspect as arrested (sergeant or detective).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.mark_suspect_arrested')
+        return request.user.main_role.has_perm('cases.mark_suspect_arrested')
 
 
 # ========== View Permissions (All Police) ==========
@@ -166,7 +166,7 @@ class ViewCaseHistory(permissions.BasePermission):
     Can view case history (all police).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_case_history')
+        return request.user.main_role.has_perm('cases.view_case_history')
 
 
 class ViewSuspects(permissions.BasePermission):
@@ -174,7 +174,7 @@ class ViewSuspects(permissions.BasePermission):
     Can view suspects list (all police).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_suspects')
+        return request.user.main_role.has_perm('cases.view_suspects')
 
 
 class ViewSuspectDetails(permissions.BasePermission):
@@ -182,7 +182,7 @@ class ViewSuspectDetails(permissions.BasePermission):
     Can view suspect details (all police).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_suspect_details')
+        return request.user.main_role.has_perm('cases.view_suspect_details')
 
 
 class ViewSuspectHistory(permissions.BasePermission):
@@ -190,7 +190,7 @@ class ViewSuspectHistory(permissions.BasePermission):
     Can view suspect status history (all police).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_suspect_history')
+        return request.user.main_role.has_perm('cases.view_suspect_history')
 
 
 # ========== Complainant Request Permissions ==========
@@ -200,7 +200,7 @@ class CanReviewComplainantRequest(permissions.BasePermission):
     Can review complainant requests (cadet only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.review_complainant_request')
+        return request.user.main_role.has_perm('cases.review_complainant_request')
 
 
 class IsOwnerOrReadOnly(permissions.BasePermission):
@@ -226,7 +226,7 @@ class CanViewAllRequests(permissions.BasePermission):
     For admins, police chief, and other authorized roles.
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_all_complainant_requests')
+        return request.user.main_role.has_perm('cases.view_all_complainant_requests')
 
 
 # ========== Case Permissions ==========
@@ -236,7 +236,7 @@ class CanChangeCasePublicStatus(permissions.BasePermission):
     Can change case public/private status (captain or police chief).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.change_case_public_status')
+        return request.user.main_role.has_perm('cases.change_case_public_status')
 
 
 class CanApproveCrimeScene(permissions.BasePermission):
@@ -244,7 +244,7 @@ class CanApproveCrimeScene(permissions.BasePermission):
     Can approve crime scene case (captain only).
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.approve_crime_scene')
+        return request.user.main_role.has_perm('cases.approve_crime_scene')
 
 
 # ========== Combined Permissions (for views with multiple roles) ==========
@@ -254,8 +254,8 @@ class IsDetectiveOrSergeant(permissions.BasePermission):
     Allow access to detectives and sergeants.
     """
     def has_permission(self, request, view):
-        return (request.user.has_perm('cases.can_be_detective') or 
-                request.user.has_perm('cases.can_be_sergeant'))
+        return (request.user.main_role.has_perm('cases.can_be_detective') or 
+                request.user.main_role.has_perm('cases.can_be_sergeant'))
 
 
 class IsCaptainOrPoliceChief(permissions.BasePermission):
@@ -263,8 +263,8 @@ class IsCaptainOrPoliceChief(permissions.BasePermission):
     Allow access to captains and police chief.
     """
     def has_permission(self, request, view):
-        return (request.user.has_perm('cases.can_be_captain') or 
-                request.user.has_perm('cases.assign_captain'))
+        return (request.user.main_role.has_perm('cases.can_be_captain') or 
+                request.user.main_role.has_perm('cases.assign_captain'))
 
 
 class IsPoliceUser(permissions.BasePermission):
@@ -279,7 +279,7 @@ class IsPoliceUser(permissions.BasePermission):
             'cases.can_be_police_officer',
             'cases.can_be_patrol_officer',
         ]
-        return any(request.user.has_perm(perm) for perm in police_permissions)
+        return any(request.user.main_role.has_perm(perm) for perm in police_permissions)
     
 class CanViewAllCaseDetails(permissions.BasePermission):
     """
@@ -287,4 +287,4 @@ class CanViewAllCaseDetails(permissions.BasePermission):
     For police chief, captain, and other high-level roles.
     """
     def has_permission(self, request, view):
-        return request.user.has_perm('cases.view_all_case_details')
+        return request.user.main_role.has_perm('cases.view_all_case_details')
