@@ -335,6 +335,7 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         Returns:
             "status" for status updates,
             "public" for public/private toggle,
+            "assignment" for assignment operations,
             None if unsupported.
         """
         data = self.request.data or {}
@@ -342,6 +343,15 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
             return "status"
         if "is_public" in data:
             return "public"
+        assignment_fields = {
+            "captain_id",
+            "detective_id",
+            "sergeant_id",
+            "police_officer_id",
+            "patrol_officer_id",
+        }
+        if assignment_fields.intersection(data.keys()):
+            return "assignment"
         return None
 
     def get_serializer_class(self):
@@ -351,7 +361,7 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         operation = self.get_operation_type()
         if operation == "status":
             return CaseStatusUpdateSerializer
-        if operation == "public":
+        if operation in {"public", "assignment"}:
             return SetPublicSerializer
         return CaseStatusUpdateSerializer
 
@@ -412,6 +422,54 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
                 "You do not have permission to change case public status."
             )
 
+    def check_assignment_permissions(self, case, data):
+        """
+        Enforce permissions and ownership checks for assignment operations.
+
+        Supported fields:
+        - captain_id: requires `cases.assign_captain`
+        - detective_id: requires `cases.assign_detective` and requester is case captain
+        - sergeant_id: requires `cases.assign_sergeant` and requester is case captain
+        - police_officer_id: requester is case detective
+        - patrol_officer_id: requester is case detective
+        """
+        user = self.request.user
+
+        # Captain assignment (police chief or similar via permission)
+        if "captain_id" in data:
+            if not user.has_perm("cases.assign_captain"):
+                raise PermissionDenied(
+                    "You do not have permission to assign a captain to this case."
+                )
+
+        # Detective assignment
+        if "detective_id" in data:
+            if not user.has_perm("cases.assign_detective") or case.captain_id != user.id:
+                raise PermissionDenied(
+                    "Only the captain of this case with assign permission can assign a detective."
+                )
+
+        # Sergeant assignment
+        if "sergeant_id" in data:
+            if not user.has_perm("cases.assign_sergeant") or case.captain_id != user.id:
+                raise PermissionDenied(
+                    "Only the captain of this case with assign permission can assign a sergeant."
+                )
+
+        # Police officer assignment
+        if "police_officer_id" in data:
+            if case.detective_id != user.id:
+                raise PermissionDenied(
+                    "Only the detective of this case can assign a police officer."
+                )
+
+        # Patrol officer assignment
+        if "patrol_officer_id" in data:
+            if case.detective_id != user.id:
+                raise PermissionDenied(
+                    "Only the detective of this case can assign a patrol officer."
+                )
+
     def patch(self, request, *args, **kwargs):
         """
         Handle PATCH requests for both status updates and public toggle,
@@ -420,20 +478,42 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         operation = self.get_operation_type()
         if operation is None:
             return Response(
-                {"detail": "Unsupported update. Provide 'status' or 'is_public'."},
+                {
+                    "detail": (
+                        "Unsupported update. Provide 'status', 'is_public', "
+                        "or one of assignment fields: captain_id, detective_id, "
+                        "sergeant_id, police_officer_id, patrol_officer_id."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         case = self.get_object()
+        data = request.data or {}
 
         if operation == "status":
             self.check_status_update_permissions(case)
             serializer = CaseStatusUpdateSerializer(
-                instance=case, data=request.data, partial=True
+                instance=case, data=data, partial=True
             )
-        else:  # operation == "public"
+        elif operation == "public":
             self.check_public_toggle_permissions()
-            serializer = SetPublicSerializer(data=request.data, partial=True)
+            serializer = SetPublicSerializer(data=data, partial=True)
+        else:  # assignment
+            self.check_assignment_permissions(case, data)
+            # We update assignment fields directly without using serializer
+            allowed_fields = {
+                "captain_id",
+                "detective_id",
+                "sergeant_id",
+                "police_officer_id",
+                "patrol_officer_id",
+            }
+            updates = {field: value for field, value in data.items() if field in allowed_fields}
+            for field, value in updates.items():
+                setattr(case, field.replace("_id", ""), None if value is None else value)
+            case.save(update_fields=[f.replace("_id", "") for f in updates.keys()])
+            return Response(status=status.HTTP_200_OK)
 
         serializer.is_valid(raise_exception=True)
 
