@@ -1,11 +1,12 @@
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from rest_framework import status
 from django.contrib.auth.models import Group, Permission
 
-from .models import (
+from ..models import (
     Evidence,
     EvidenceType,
     Biological,
@@ -542,7 +543,7 @@ class EvidenceDetailSerializerTest(TestCase):
         self.assertEqual(response.data['message'], 'Evidence deleted successfully.')
         
         # Verify evidence is deleted
-        from .models import OtherEvidence
+        from ..models import OtherEvidence
         self.assertFalse(OtherEvidence.objects.filter(pk=self.other.id).exists())
 
     def test_unrelated_user_cannot_delete_evidence(self):
@@ -802,3 +803,190 @@ class EvidenceDetailSerializerTest(TestCase):
         print(f"Status: {response.status_code} (expected 403)")
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class EvidenceFileUploadTest(TestCase):
+    """Test file and image upload functionality for evidence."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self._setup_roles()
+        
+        # Create test user
+        self.user = User.objects.create_user(
+            username='evidence_uploader',
+            email='uploader@test.com',
+            password='testpass123',
+            phone='09123456700',
+            national_id='1234567800',
+            first_name='Uploader',
+            last_name='Test',
+        )
+        
+        # Assign role with submit permission
+        officer_role = Role.objects.get(name='Police Officer')
+        self.user.main_role = officer_role
+        self.user.save()
+        self.user.groups.add(officer_role.group)
+        
+        # Create a case
+        self.case = BaseCase.objects.create(
+            title='File Upload Test Case',
+            description='Test case for file uploads',
+            location='Test Location',
+            occurred_at='2024-01-01T10:00:00Z',
+            case_type='complaint',
+            captain=self.user,
+        )
+        
+        # Create test files
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        
+        # Create a test image (1x1 pixel PNG)
+        self.test_image = SimpleUploadedFile(
+            "test_image.png",
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82",
+            content_type="image/png"
+        )
+        
+        # Create a test PDF file
+        self.test_file = SimpleUploadedFile(
+            "test_document.pdf",
+            b"%PDF-1.4 test content",
+            content_type="application/pdf"
+        )
+
+    def _setup_roles(self):
+        """Setup roles and permissions."""
+        captain_group, _ = Group.objects.get_or_create(name='Captain')
+        officer_group, _ = Group.objects.get_or_create(name='Police Officer')
+        
+        captain_role, _ = Role.objects.get_or_create(name='Captain', defaults={'group': captain_group})
+        officer_role, _ = Role.objects.get_or_create(name='Police Officer', defaults={'group': officer_group})
+        
+        submit_perm = Permission.objects.filter(
+            content_type__app_label='evidence',
+            codename='submit_evidence'
+        ).first()
+        
+        if submit_perm:
+            officer_group.permissions.set([submit_perm])
+
+    def test_biological_evidence_with_file_upload(self):
+        """Test creating biological evidence with photo and lab report file uploads."""
+        self.client.force_authenticate(user=self.user)
+        url = reverse('evidence:create-evidence')
+        
+        # Create form data with files
+        from io import BytesIO
+        from PIL import Image
+        
+        # Create a proper test image
+        img = Image.new('RGB', (100, 100), color='red')
+        img_io = BytesIO()
+        img.save(img_io, format='PNG')
+        img_io.seek(0)
+        
+        test_image = SimpleUploadedFile("blood_sample.png", img_io.read(), content_type="image/png")
+        
+        response = self.client.post(url, {
+            'evidence_type': 'biological',
+            'case': self.case.id,
+            'title': 'Blood Sample Evidence',
+            'description': 'Blood sample from crime scene',
+            'sample_type': 'blood',
+            'photos': test_image,
+            'lab_report': self.test_file,
+        }, format='multipart')
+        
+        print(f"\n=== Biological Evidence File Upload Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+        
+        # Should succeed
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+        # Verify evidence was created
+        evidence_id = response.data['id']
+        biological = Biological.objects.get(id=evidence_id)
+        
+        # Verify files were saved
+        self.assertIsNotNone(biological.photos)
+        self.assertIsNotNone(biological.lab_report)
+        
+        # Verify file paths contain expected patterns
+        self.assertIn('evidence/images/biological/', biological.photos.name)
+        self.assertIn('evidence/biological/', biological.lab_report.name)
+        
+        # Verify files exist on disk
+        import os
+        from django.conf import settings
+        photos_path = os.path.join(settings.MEDIA_ROOT, biological.photos.name)
+        lab_report_path = os.path.join(settings.MEDIA_ROOT, biological.lab_report.name)
+        
+        self.assertTrue(os.path.exists(photos_path), f"Photos file not found at {photos_path}")
+        self.assertTrue(os.path.exists(lab_report_path), f"Lab report file not found at {lab_report_path}")
+        
+        print(f"\nPhotos saved at: {biological.photos.name}")
+        print(f"Lab report saved at: {biological.lab_report.name}")
+        print(f"Photos URL: {response.data['details']['photos']}")
+        print(f"Lab report URL: {response.data['details']['lab_report']}")
+        
+        # Verify response contains absolute URLs
+        self.assertIsNotNone(response.data['details']['photos'])
+        self.assertIsNotNone(response.data['details']['lab_report'])
+        self.assertIn('http', response.data['details']['photos'])
+        self.assertIn('http', response.data['details']['lab_report'])
+
+    def test_testimony_evidence_with_recording_upload(self):
+        """Test creating testimony evidence with audio recording upload."""
+        self.client.force_authenticate(user=self.user)
+        url = reverse('evidence:create-evidence')
+        
+        # Create a test audio file (mock MP3)
+        audio_file = SimpleUploadedFile(
+            "testimony_recording.mp3",
+            b"ID3 mock audio content",
+            content_type="audio/mpeg"
+        )
+        
+        response = self.client.post(url, {
+            'evidence_type': 'testimony',
+            'case': self.case.id,
+            'title': 'Witness Testimony',
+            'description': 'Witness statement recording',
+            'witness_id': self.user.id,
+            'transcript': 'I witnessed the event',
+            'recording': audio_file,
+        }, format='multipart')
+        
+        print(f"\n=== Testimony Evidence File Upload Test ===")
+        print(f"Status: {response.status_code}")
+        print(f"Response Data: {response.data}")
+        
+        # Should succeed
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+        # Verify evidence was created
+        evidence_id = response.data['id']
+        testimony = Testimony.objects.get(id=evidence_id)
+        
+        # Verify file was saved
+        self.assertIsNotNone(testimony.recording)
+        
+        # Verify file path contains expected pattern
+        self.assertIn('evidence/testimony/', testimony.recording.name)
+        
+        # Verify file exists on disk
+        import os
+        from django.conf import settings
+        recording_path = os.path.join(settings.MEDIA_ROOT, testimony.recording.name)
+        
+        self.assertTrue(os.path.exists(recording_path), f"Recording file not found at {recording_path}")
+        
+        print(f"\nRecording saved at: {testimony.recording.name}")
+        print(f"Recording URL: {response.data['details']['recording']}")
+        
+        # Verify response contains absolute URL
+        self.assertIsNotNone(response.data['details']['recording'])
+        self.assertIn('http', response.data['details']['recording'])
