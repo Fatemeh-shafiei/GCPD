@@ -77,6 +77,7 @@ RBAC = {
     "Captain": {
         "perms": [
             "interrogations.review_interrogation",
+            "interrogations.approve_interrogation",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
 
