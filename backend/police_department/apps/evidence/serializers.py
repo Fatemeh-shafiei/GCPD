@@ -218,7 +218,7 @@ class EvidenceCreateSerializer(serializers.Serializer):
 
         u = request.user
         # If authority: allow any case
-        if u.has_perm("evidence.authority_view_evidence"):
+        if u.main_role.has_perm("evidence.authority_view_evidence"):
             self.fields["case"].queryset = BaseCase.objects.all()
             return
 
@@ -375,7 +375,7 @@ class EvidenceUpdateSerializer(serializers.ModelSerializer):
         if request and hasattr(request, "user"):
             user = request.user
             # Only users with authority or those related to the case can update
-            if not user.has_perm("evidence.authority_view_evidence"):
+            if not user.main_role.has_perm("evidence.authority_view_evidence"):
                 if self.instance and self.instance.case:
                     from apps.cases.utils import get_cases_visible_to_user
                     visible_cases = get_cases_visible_to_user(user)
@@ -438,7 +438,7 @@ class CoronerBiologicalEvidenceSerializer(serializers.ModelSerializer):
         if request and hasattr(request, "user"):
             user = request.user
             # Check if user is a coroner or has coroner permission
-            if not user.has_perm("evidence.coroner_view_evidence"):
+            if not user.main_role.has_perm("evidence.coroner_view_evidence"):
                 raise serializers.ValidationError(
                     "You don't have permission to update biological evidence as a coroner."
                 )
