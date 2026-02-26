@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.cases.models import ComplaintCase, CrimeSceneCase, BaseCase
 from apps.cases.permissions import (
+    CanApproveCrimeScene,
     IsPoliceUser,
     CanChangeCasePublicStatus,
     IsDetective, IsSergeant,
@@ -288,7 +289,7 @@ class CrimeSceneCaseCreateView(generics.CreateAPIView):
     set to the current user.
     """
 
-    permission_classes = [permissions.IsAuthenticated, IsPoliceUser]
+    permission_classes = [permissions.IsAuthenticated, CanApproveCrimeScene]
     serializer_class = CrimeSceneCaseCreateSerializer
     queryset = CrimeSceneCase.objects.all()
 
