@@ -1,0 +1,334 @@
+from django.test import TestCase
+from django.utils import timezone
+from django.contrib.auth.models import Group
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.accounts.models import User
+from apps.cases.models import CrimeSceneCase, Suspect
+from apps.interrogations.models import Interrogation
+
+
+class InterrogationScoreAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+        self.reporting_officer = self._create_user("reporter", 1)
+        self.detective = self._create_user("detective1", 2)
+        self.sergeant = self._create_user("sergeant1", 3)
+        self.suspect = self._create_user("suspect1", 4)
+        self.other_user = self._create_user("other1", 5)
+        self.captain = self._create_user("captain1", 6)
+        self.chief = self._create_user("chief1", 7)
+
+        self.detective_group, _ = Group.objects.get_or_create(name="Detective")
+        self.sergeant_group, _ = Group.objects.get_or_create(name="Sergeant")
+        self.captain_group, _ = Group.objects.get_or_create(name="Captain")
+        self.chief_group, _ = Group.objects.get_or_create(name="Chief")
+        self.detective.groups.add(self.detective_group)
+        self.sergeant.groups.add(self.sergeant_group)
+        self.captain.groups.add(self.captain_group)
+        self.chief.groups.add(self.chief_group)
+
+        self.case = CrimeSceneCase.objects.create(
+            title="Robbery Case",
+            description="Test case",
+            location="District 7",
+            occurred_at=timezone.now(),
+            reporting_officer=self.reporting_officer,
+            detective=self.detective,
+            sergeant=self.sergeant,
+            captain=self.captain,
+        )
+
+        self.interrogation = Interrogation.objects.create(
+            suspect=self.suspect,
+            case=self.case,
+            date_time=timezone.now(),
+            location="Room A",
+            notes="Initial session",
+        )
+
+        self.url = f"/api/interrogations/{self.interrogation.pk}/score/"
+        self.approve_url = self.detail_url = f"/api/interrogations/{self.interrogation.pk}/"
+        self.list_url = "/api/interrogations/"
+        self.score_url = self.url
+
+    def _create_user(self, username, seed):
+        return User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            password="password123",
+            phone=f"091200000{seed:02d}",
+            national_id=f"{seed:010d}",
+        )
+
+    def test_detective_can_submit_detective_score(self):
+        self.client.force_authenticate(user=self.detective)
+
+        response = self.client.post(self.url, {"score": 8}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.detective_score, 8)
+        self.assertIsNone(self.interrogation.sergeant_score)
+
+    def test_sergeant_can_submit_sergeant_score(self):
+        self.client.force_authenticate(user=self.sergeant)
+
+        response = self.client.post(self.url, {"score": 9}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.sergeant_score, 9)
+        self.assertIsNone(self.interrogation.detective_score)
+
+    def test_invalid_score_payload_field_is_rejected(self):
+        self.client.force_authenticate(user=self.sergeant)
+
+        response = self.client.post(self.url, {"sergeant_score": 7}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("score", response.data)
+        self.interrogation.refresh_from_db()
+        self.assertIsNone(self.interrogation.sergeant_score)
+
+    def test_unrelated_user_cannot_score_interrogation(self):
+        self.client.force_authenticate(user=self.other_user)
+
+        response = self.client.post(self.url, {"score": 6}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_score_payload_requires_score_field(self):
+        self.client.force_authenticate(user=self.detective)
+
+        response = self.client.post(self.url, {}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("score", response.data)
+
+    def test_assigned_detective_can_list_and_retrieve_interrogation(self):
+        self.client.force_authenticate(user=self.detective)
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+        self.assertEqual(detail_response.data["id"], self.interrogation.id)
+        self.assertEqual(detail_response.data["suspect"], self.suspect.id)
+        self.assertEqual(detail_response.data["case"], self.case.id)
+        self.assertEqual(detail_response.data["status"], Interrogation.Status.PENDING)
+
+    def test_unrelated_user_cannot_list_or_retrieve_interrogation(self):
+        self.client.force_authenticate(user=self.other_user)
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 0)
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_captain_cannot_see_interrogation_before_both_scores(self):
+        self.client.force_authenticate(user=self.captain)
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 0)
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_captain_can_see_interrogation_after_both_scores_and_status_transition(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
+
+        self.client.force_authenticate(user=self.captain)
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+        self.assertEqual(list_response.data[0]["status"], Interrogation.Status.CAPTAIN_REVIEW)
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["detective_score"], 8)
+        self.assertEqual(detail_response.data["sergeant_score"], 9)
+
+    def test_captain_can_approve_interrogation_with_optional_note(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+
+        self.client.force_authenticate(user=self.captain)
+        response = self.client.patch(self.approve_url, {"approve": True, "note": "Reviewed and approved for next step."}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CHIEF_REVIEW)
+        self.assertEqual(self.interrogation.captain_note, "Reviewed and approved for next step.")
+        self.assertEqual(response.data["status"], Interrogation.Status.CHIEF_REVIEW)
+        self.assertEqual(response.data["captain_note"], "Reviewed and approved for next step.")
+
+    def test_captain_cannot_approve_before_captain_review_status(self):
+        self.client.force_authenticate(user=self.captain)
+        response = self.client.patch(self.approve_url, {"approve": True, "note": "Too early"}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.PENDING)
+
+    def test_captain_can_still_list_and_retrieve_after_approval(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+        self.client.force_authenticate(user=self.captain)
+        self.client.patch(self.approve_url, {"approve": True, "note": "Approved"}, format="json")
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+        self.assertEqual(list_response.data[0]["status"], Interrogation.Status.CHIEF_REVIEW)
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["captain_note"], "Approved")
+
+    def test_chief_cannot_see_interrogation_before_captain_phase_is_over(self):
+        self.client.force_authenticate(user=self.chief)
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 0)
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_chief_can_see_interrogation_after_captain_approval_moves_to_chief_review(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+        self.client.force_authenticate(user=self.captain)
+        self.client.patch(self.approve_url, {"approve": True, "note": "Send to chief"}, format="json")
+
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CHIEF_REVIEW)
+
+        self.client.force_authenticate(user=self.chief)
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+        self.assertEqual(list_response.data[0]["status"], Interrogation.Status.CHIEF_REVIEW)
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["captain_note"], "Send to chief")
+
+    def test_captain_cannot_change_other_interrogation_fields_on_patch(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+
+        original_location = self.interrogation.location
+        self.client.force_authenticate(user=self.captain)
+        response = self.client.patch(
+            self.approve_url,
+            {"approve": True, "location": "Changed Room", "note": "Approve"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("invalid_fields", response.data)
+        self.assertIn("location", response.data["invalid_fields"])
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.location, original_location)
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
+
+    def test_captain_patch_requires_approve_true(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+
+        self.client.force_authenticate(user=self.captain)
+        response = self.client.patch(self.approve_url, {"approve": False}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("approve", response.data)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
+
+
+class InterrogationCreationSignalTests(TestCase):
+    def setUp(self):
+        self.reporting_officer = self._create_user("reporter_sig", 21)
+        self.suspect_user = self._create_user("suspect_sig", 22)
+        self.detective = self._create_user("detective_sig", 23)
+        self.sergeant = self._create_user("sergeant_sig", 24)
+        self.captain = self._create_user("captain_sig", 25)
+
+        self.case = CrimeSceneCase.objects.create(
+            title="Signal Case",
+            description="Signal test case",
+            location="District 9",
+            occurred_at=timezone.now(),
+            reporting_officer=self.reporting_officer,
+            detective=self.detective,
+            sergeant=self.sergeant,
+            captain=self.captain,
+        )
+
+    def _create_user(self, username, seed):
+        return User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            password="password123",
+            phone=f"092200000{seed:02d}",
+            national_id=f"{seed:010d}",
+        )
+
+    def test_interrogation_is_created_when_suspect_becomes_arrested(self):
+        suspect = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.WANTED,
+        )
+
+        self.assertFalse(
+            Interrogation.objects.filter(case=self.case, suspect=self.suspect_user).exists()
+        )
+
+        suspect.transition_to(Suspect.Status.ARRESTED)
+
+        qs = Interrogation.objects.filter(case=self.case, suspect=self.suspect_user)
+        self.assertEqual(qs.count(), 1)
+        interrogation = qs.first()
+        self.assertEqual(interrogation.status, Interrogation.Status.PENDING)
+        self.assertEqual(interrogation.location, self.case.location)
+
+    def test_interrogation_creation_is_not_duplicated_after_arrest_save(self):
+        suspect = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.WANTED,
+        )
+        suspect.transition_to(Suspect.Status.ARRESTED)
+        suspect.notes = "Updated after arrest"
+        suspect.save()
+
+        self.assertEqual(
+            Interrogation.objects.filter(case=self.case, suspect=self.suspect_user).count(),
+            1,
+        )
