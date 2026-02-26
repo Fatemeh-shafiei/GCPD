@@ -1,4 +1,5 @@
 import { getAuthToken } from "../store/authStore";
+import type { UserRole } from "../types/roles";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
@@ -11,7 +12,7 @@ export interface User {
   national_id: string;
   first_name: string;
   last_name: string;
-  main_role: number | null;
+  main_role: UserRole;
   is_active: boolean;
   is_staff: boolean;
   created_at: string;
