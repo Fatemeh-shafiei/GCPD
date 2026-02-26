@@ -9,7 +9,7 @@ from django.contrib.auth.models import Permission
 from rest_framework.test import APITestCase
 
 from apps.evidence.models import Biological, EvidenceType
-from apps.cases.models import BaseCase
+from apps.cases.models import CrimeSceneCase
 
 User = get_user_model()
 
@@ -30,12 +30,12 @@ class BiologicalFileTests(APITestCase):
 
         self.client.force_authenticate(self.user)
 
-        self.case = BaseCase.objects.create(
+        self.case = CrimeSceneCase.objects.create(
             title="Test case",
             location="Aachen",
             occurred_at=timezone.now(),
-            case_type=BaseCase.CaseType.COMPLAINT,
             captain=self.user,  # ✅ ensures case is visible
+            reporting_officer=self.user,
         )
 
     def _make_test_png(self):
