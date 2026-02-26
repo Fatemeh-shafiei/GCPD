@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.http import Http404
 
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
@@ -50,7 +51,7 @@ class BaseAssignView(CaseResolutionMixin, generics.UpdateAPIView):
         try:
             return User.objects.get(pk=user_id)
         except User.DoesNotExist:
-            raise PermissionDenied("Target user not found.")
+            raise Http404
 
     def check_assignment_permissions(self, case: BaseCase, target_user: User):
         """
@@ -121,12 +122,15 @@ class AssignDetectiveView(BaseAssignView):
 
     def check_assignment_permissions(self, case: BaseCase, target_user: User):
         """
-        Ensure the requesting user is the captain of this case.
+        Ensure the requesting user is the captain of this case,
+        unless they have hard-assign authority via `cases.assign_detective`.
         """
         request_user = self.request.user
-        if case.captain_id != request_user.id:
+        if case.captain_id != request_user.id and not request_user.has_perm(
+            "cases.assign_detective"
+        ):
             raise PermissionDenied(
-                "Only the captain of this case can assign a detective."
+                "Only the captain of this case (or an authorized user) can assign a detective."
             )
 
     def perform_assignment(self, case: BaseCase, target_user: User) -> BaseCase:
@@ -148,12 +152,15 @@ class AssignSergeantView(BaseAssignView):
 
     def check_assignment_permissions(self, case: BaseCase, target_user: User):
         """
-        Ensure the requesting user is the captain of this case.
+        Ensure the requesting user is the captain of this case,
+        unless they have hard-assign authority via `cases.assign_sergeant`.
         """
         request_user = self.request.user
-        if case.captain_id != request_user.id:
+        if case.captain_id != request_user.id and not request_user.has_perm(
+            "cases.assign_sergeant"
+        ):
             raise PermissionDenied(
-                "Only the captain of this case can assign a sergeant."
+                "Only the captain of this case (or an authorized user) can assign a sergeant."
             )
 
     def perform_assignment(self, case: BaseCase, target_user: User) -> BaseCase:

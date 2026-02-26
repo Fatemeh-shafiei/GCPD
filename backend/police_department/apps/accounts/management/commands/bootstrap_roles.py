@@ -98,8 +98,6 @@ RBAC = {
             "complaints.submit_complaint",
             "complaints.edit_complaint",
             "cases.can_be_captain",
-            "cases.assign_detective",
-            "cases.assign_sergeant",
             "cases.approve_crime_scene",
             "cases.view_case_history",
             "cases.approve_crime_scene",
