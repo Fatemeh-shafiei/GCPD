@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import type { UserRole } from "../types/roles";
 
 export interface User {
   id: number;
@@ -9,7 +10,7 @@ export interface User {
   national_id: string;
   first_name: string;
   last_name: string;
-  main_role: number | null;
+  main_role: UserRole;
   is_active: boolean;
   is_staff: boolean;
   created_at: string;
@@ -49,8 +50,8 @@ export const useAuthStore = create<AuthState>()(
         accessToken: state.accessToken,
         user: state.user,
       }),
-    }
-  )
+    },
+  ),
 );
 
 export const useAuth = () => {
@@ -62,4 +63,8 @@ export const useAuth = () => {
     setAuth: store.setAuth,
     logout: store.logout,
   };
+};
+
+export const getAuthToken = () => {
+  return useAuthStore.getState().accessToken;
 };
