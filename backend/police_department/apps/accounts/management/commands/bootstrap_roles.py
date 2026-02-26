@@ -92,6 +92,7 @@ RBAC = {
             "cases.view_suspects",
             "cases.view_suspect_history",
             "cases.view_all_complainant_requests",
+            "cases.view_all_case_details",
         ],
     },
     "Captain": {

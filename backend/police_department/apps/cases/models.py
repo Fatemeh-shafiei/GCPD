@@ -269,6 +269,7 @@ class BaseCase(models.Model):
             ("change_case_public_status", "Can change case public status"),
             ("can_be_police_officer", "Can be assigned as police officer"),
             ("can_be_patrol_officer", "Can be assigned as patrol officer"),
+            ("view_all_case_details" , "View all case details")
         ]
 
     def __str__(self):
