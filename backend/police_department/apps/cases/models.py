@@ -597,7 +597,7 @@ class Suspect(models.Model):
         
         
     def save(self, *args, **kwargs):
-        self.full_clean() 
+        self.clean() 
         super().save(*args, **kwargs) 
 
 
