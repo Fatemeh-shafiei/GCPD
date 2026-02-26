@@ -138,7 +138,7 @@ class BaseCase(models.Model):
 
 
     def assign_detective(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_detective")):
             raise ValidationError("Only the case captain can assign a detective")
         
         if not user.main_role.has_perm('cases.can_be_detective'):
@@ -157,7 +157,7 @@ class BaseCase(models.Model):
         return self
     
     def assign_sergeant(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_sergeant")):
             raise ValidationError("Only the case captain can assign a sergeant")
         
         if not user.main_role.has_perm('cases.can_be_sergeant'):
