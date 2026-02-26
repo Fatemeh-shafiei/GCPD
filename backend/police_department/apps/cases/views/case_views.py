@@ -8,17 +8,15 @@ from rest_framework.response import Response
 from cases.models import ComplaintCase, CrimeSceneCase, BaseCase
 from cases.permissions import (
     IsPoliceUser,
-    IsPoliceOrPatrolOfficer,
     CanChangeCasePublicStatus,
-    IsDetective,
-    IsSergeant,
+    IsDetective, IsSergeant,
 )
 from cases.serializers.case_serializers import (
+    CaseAssignmentSerializer,
+    ComplainantCaseDetailSerializer,
     ComplaintCaseDetailSerializer,
-    CrimeSceneCaseDetailSerializer,
-    CrimeSceneCaseCreateSerializer,
-    CaseStatusUpdateSerializer,
-    CaseListSerializer,
+    CrimeSceneCaseDetailSerializer, CrimeSceneCaseCreateSerializer,
+    CaseStatusUpdateSerializer, CaseListSerializer,
     SetPublicSerializer,
 )
 
@@ -185,27 +183,23 @@ class MyComplainantCaseListView(generics.ListAPIView):
             .order_by("-created_at")
         )
 
-
 class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
     """
     Retrieve details of a single case (complaint or crime scene).
 
     Access rules:
-    - If `case.is_public=True`: anyone can view a limited representation.
-    - If `case.is_public=False`: only police personnel involved in the case,
-      complainants, or users with police permissions can access.
-
-    Serializer selection:
-    - Limited access: `CaseListSerializer` (summary information).
-    - Full access: type-specific detail serializer
-      (`ComplaintCaseDetailSerializer` or `CrimeSceneCaseDetailSerializer`).
+    - Public users: only basic info (CaseListSerializer)
+    - Complainants: can see case details but NOT sensitive police info
+    - Involved police: can see all details
+    - Police chief/admins: can see all details regardless of involvement
+    - Others: denied access to private cases
     """
 
     permission_classes = [permissions.AllowAny]
     lookup_field = "pk"
 
     _case_instance = None
-    _has_full_access = False
+    _access_level = "none"  # none, public, complainant, police_involved, god
 
     def get_object(self):
         """
@@ -220,6 +214,7 @@ class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
         user = request.user
 
         is_public = case.is_public
+        
         is_complainant = (
             user.is_authenticated
             and case.complainants.filter(id=user.id).exists()
@@ -236,38 +231,52 @@ class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
             )
         )
 
-        has_police_permission = (
-            user.is_authenticated and IsPoliceUser().has_permission(request, self)
+        can_view_all_details = (
+            user.is_authenticated 
+            and user.has_perm('cases.view_all_case_details')
         )
 
-        # Determine full access
-        has_full_access = is_involved_police or is_complainant or has_police_permission
 
-        # Enforce access
-        if not is_public and not has_full_access:
+        # تعیین سطح دسترسی
+        if can_view_all_details:
+            self._access_level = "god"
+        elif is_involved_police:
+            self._access_level = "police_involved"
+        elif is_complainant:
+            self._access_level = "complainant"
+        elif is_public:
+            self._access_level = "public"
+        else:
+            self._access_level = "none"
+
+        # enforce access
+        if self._access_level == "none" and not is_public:
             raise PermissionDenied(
                 "You do not have permission to access this case."
             )
 
         self._case_instance = case
-        self._has_full_access = has_full_access
         return case
 
     def get_serializer_class(self):
         """
-        Choose serializer based on case type and access level.
+        Choose serializer based on access level and case type.
         """
         case = self.get_object()
+        access = self._access_level
 
-        if not getattr(self, "_has_full_access", False):
+        if access in ["none", "public"]:
             return CaseListSerializer
 
-        if isinstance(case, ComplaintCase):
-            return ComplaintCaseDetailSerializer
-        if isinstance(case, CrimeSceneCase):
-            return CrimeSceneCaseDetailSerializer
+        if access == "complainant":
+            return ComplainantCaseDetailSerializer 
 
-        # Fallback to generic list serializer
+        if access == "police_involved" or access == "god":
+            if isinstance(case, ComplaintCase):
+                return ComplaintCaseDetailSerializer
+            if isinstance(case, CrimeSceneCase):
+                return CrimeSceneCaseDetailSerializer
+
         return CaseListSerializer
 
 
@@ -280,7 +289,7 @@ class CrimeSceneCaseCreateView(generics.CreateAPIView):
     set to the current user.
     """
 
-    permission_classes = [permissions.IsAuthenticated, IsPoliceOrPatrolOfficer]
+    permission_classes = [permissions.IsAuthenticated, IsPoliceUser]
     serializer_class = CrimeSceneCaseCreateSerializer
     queryset = CrimeSceneCase.objects.all()
 
@@ -355,14 +364,13 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         return None
 
     def get_serializer_class(self):
-        """
-        Select appropriate serializer based on operation type.
-        """
         operation = self.get_operation_type()
         if operation == "status":
             return CaseStatusUpdateSerializer
-        if operation in {"public", "assignment"}:
+        if operation == "public":
             return SetPublicSerializer
+        if operation == "assignment":
+            return CaseAssignmentSerializer
         return CaseStatusUpdateSerializer
 
     def check_status_update_permissions(self, case):
@@ -444,28 +452,28 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
 
         # Detective assignment
         if "detective_id" in data:
-            if not user.has_perm("cases.assign_detective") or case.captain_id != user.id:
+            if not user.has_perm("cases.assign_detective") and case.captain_id != user.id:
                 raise PermissionDenied(
-                    "Only the captain of this case with assign permission can assign a detective."
+                    "You need either assign_detective permission or be the case captain."
                 )
 
         # Sergeant assignment
         if "sergeant_id" in data:
-            if not user.has_perm("cases.assign_sergeant") or case.captain_id != user.id:
+            if not user.has_perm("cases.assign_sergeant") and case.captain_id != user.id:
                 raise PermissionDenied(
-                    "Only the captain of this case with assign permission can assign a sergeant."
+                    "You need either assign_sergent permission or be the case captain."
                 )
 
         # Police officer assignment
         if "police_officer_id" in data:
-            if case.detective_id != user.id:
+            if case.detective_id != user.id: # TODO : add permision (for hard assign)
                 raise PermissionDenied(
                     "Only the detective of this case can assign a police officer."
                 )
 
         # Patrol officer assignment
         if "patrol_officer_id" in data:
-            if case.detective_id != user.id:
+            if case.detective_id != user.id: # TODO : add permision (for hard assign)
                 raise PermissionDenied(
                     "Only the detective of this case can assign a patrol officer."
                 )
@@ -501,19 +509,17 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
             serializer = SetPublicSerializer(data=data, partial=True)
         else:  # assignment
             self.check_assignment_permissions(case, data)
-            # We update assignment fields directly without using serializer
-            allowed_fields = {
-                "captain_id",
-                "detective_id",
-                "sergeant_id",
-                "police_officer_id",
-                "patrol_officer_id",
-            }
-            updates = {field: value for field, value in data.items() if field in allowed_fields}
-            for field, value in updates.items():
-                setattr(case, field.replace("_id", ""), None if value is None else value)
-            case.save(update_fields=[f.replace("_id", "") for f in updates.keys()])
-            return Response(status=status.HTTP_200_OK)
+            serializer = CaseAssignmentSerializer(
+                instance=case, data=data, partial=True,
+                context={'request': request}
+            )
+            serializer.is_valid(raise_exception=True)
+            updated_case = serializer.save()
+            
+            output_serializer = ComplaintCaseDetailSerializer(
+                updated_case, context={'request': request}
+            )
+            return Response(output_serializer.data, status=status.HTTP_200_OK)
 
         serializer.is_valid(raise_exception=True)
 

@@ -278,6 +278,13 @@ class IsPoliceUser(permissions.BasePermission):
             'cases.can_be_captain',
             'cases.can_be_police_officer',
             'cases.can_be_patrol_officer',
-            'cases.review_complainant_request',
         ]
         return any(request.user.has_perm(perm) for perm in police_permissions)
+    
+class CanViewAllCaseDetails(permissions.BasePermission):
+    """
+    Allow access to view all cases with full details.
+    For police chief, captain, and other high-level roles.
+    """
+    def has_permission(self, request, view):
+        return request.user.has_perm('cases.view_all_case_details')

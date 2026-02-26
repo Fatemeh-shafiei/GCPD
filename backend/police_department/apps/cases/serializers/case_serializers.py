@@ -195,3 +195,91 @@ class CaseStatusUpdateSerializer(serializers.ModelSerializer):
 
 class SetPublicSerializer(serializers.Serializer):
     is_public = serializers.BooleanField(required=True)
+
+class ComplainantCaseDetailSerializer(serializers.ModelSerializer):
+    """
+    Serializer for complainants to view case details.
+    
+    Shows case information but hides sensitive police details
+    like detective notes, internal status history, etc.
+    """
+    case_type = serializers.CharField(source='get_case_type_display')
+    complainants = UserPublicSerializer(many=True, read_only=True)
+    suspects_count = serializers.IntegerField(source='suspects.count', read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    occurred_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+    
+    detective_name = serializers.SerializerMethodField()
+    sergeant_name = serializers.SerializerMethodField()
+    captain_name = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = BaseCase
+        fields = [
+            'id', 'title', 'description', 'case_type', 'status',
+            'created_at', 'updated_at', 'occurred_at', 'location',
+            'is_public', 'complainants', 'suspects_count',
+            'detective_name', 'sergeant_name', 'captain_name',
+        ]
+    
+    def get_detective_name(self, obj):
+        if obj.detective:
+            return f"{obj.detective.first_name} {obj.detective.last_name}"
+        return None
+    
+    def get_sergeant_name(self, obj):
+        if obj.sergeant:
+            return f"{obj.sergeant.first_name} {obj.sergeant.last_name}"
+        return None
+    
+    def get_captain_name(self, obj):
+        if obj.captain:
+            return f"{obj.captain.first_name} {obj.captain.last_name}"
+        return None
+    
+class CaseAssignmentSerializer(serializers.ModelSerializer):
+    captain_id = serializers.IntegerField(write_only=True, required=False)
+    detective_id = serializers.IntegerField(write_only=True, required=False)
+    sergeant_id = serializers.IntegerField(write_only=True, required=False)
+    police_officer_id = serializers.IntegerField(write_only=True, required=False)
+    patrol_officer_id = serializers.IntegerField(write_only=True, required=False)
+    
+    class Meta:
+        model = BaseCase
+        fields = [
+            'captain_id', 'detective_id', 'sergeant_id',
+            'police_officer_id', 'patrol_officer_id'
+        ]
+    
+    def validate(self, data):
+        if not data:
+            raise serializers.ValidationError(
+                "At least one assignment field is required"
+            )
+        return data
+    
+    def update(self, instance, validated_data):
+        user = self.context['request'].user
+        
+        # captain assignment
+        if 'captain_id' in validated_data:
+            instance.assign_captain(validated_data['captain_id'], user)
+        
+        # detective assignment
+        if 'detective_id' in validated_data:
+            instance.assign_detective(validated_data['detective_id'], user)
+        
+        # sergeant assignment
+        if 'sergeant_id' in validated_data:
+            instance.assign_sergeant(validated_data['sergeant_id'], user)
+        
+        # police officer assignment
+        if 'police_officer_id' in validated_data:
+            instance.assign_police_officer(validated_data['police_officer_id'], user)
+        
+        # patrol officer assignment
+        if 'patrol_officer_id' in validated_data:
+            instance.assign_patrol_officer(validated_data['patrol_officer_id'], user)
+        
+        return instance
