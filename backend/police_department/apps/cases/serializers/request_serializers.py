@@ -1,6 +1,6 @@
 from rest_framework import serializers
-from cases.models import ComplainantRequest, ComplaintCase
-from accounts.serializer import UserPublicSerializer
+from apps.cases.models import ComplainantRequest, ComplaintCase
+from apps.accounts.serializer import UserPublicSerializer
 
 
 class ComplainantRequestListSerializer(serializers.ModelSerializer):
