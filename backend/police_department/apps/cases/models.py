@@ -176,7 +176,7 @@ class BaseCase(models.Model):
         return self
     
     def assign_captain(self, user, assigned_by):        
-        if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
+        if not assigned_by or not assigned_by.main_role.has_perm('cases.assign_captain'):
             raise ValidationError("You don't have permission to assign a captain")
         
         if not user.main_role.has_perm('cases.can_be_captain'):
@@ -191,7 +191,7 @@ class BaseCase(models.Model):
         return self
     
     def update_detective(self, new_detective, updated_by):
-        if not updated_by.has_perm('cases.assign_detective'):
+        if not updated_by.main_role.has_perm('cases.assign_detective'):
             raise ValidationError("You don't have permission to change detective")
         
         if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
@@ -203,7 +203,7 @@ class BaseCase(models.Model):
 
 
     def update_sergeant(self, new_sergeant, updated_by):
-        if not updated_by.has_perm('cases.assign_sergeant'):
+        if not updated_by.main_role.has_perm('cases.assign_sergeant'):
             raise ValidationError("You don't have permission to change sergeant")
         
         if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
@@ -215,7 +215,7 @@ class BaseCase(models.Model):
 
 
     def update_captain(self, new_captain, updated_by):
-        if not updated_by.has_perm('cases.assign_captain'):
+        if not updated_by.main_role.has_perm('cases.assign_captain'):
             raise ValidationError("You don't have permission to change captain")
         
         if self.status in [self.Status.CLOSED, self.Status.PRE_TRIAL_PREPARATION, self.Status.TRIAL_HELD]:
@@ -227,31 +227,31 @@ class BaseCase(models.Model):
     
     def is_detective_valid(self):
         if self.detective:
-            return self.detective.has_perm('cases.can_be_detective')
+            return self.detective.main_role.has_perm('cases.can_be_detective')
         return False
     
     def is_sergeant_valid(self):
         if self.sergeant:
-            return self.sergeant.has_perm('cases.can_be_sergeant')
+            return self.sergeant.main_role.has_perm('cases.can_be_sergeant')
         return False
     
     def is_captain_valid(self):
         if self.captain:
-            return self.captain.has_perm('cases.can_be_captain')
+            return self.captain.main_role.has_perm('cases.can_be_captain')
         return False
     
     def is_police_officer_valid(self):
         if self.police_officer:
-            return self.police_officer.has_perm('cases.can_be_police_officer')
+            return self.police_officer.main_role.has_perm('cases.can_be_police_officer')
         return False
 
     def is_patrol_officer_valid(self):
         if self.patrol_officer:
-            return self.patrol_officer.has_perm('cases.can_be_patrol_officer')
+            return self.patrol_officer.main_role.has_perm('cases.can_be_patrol_officer')
         return False
     
     def set_public(self, is_public, changed_by=None):
-        if changed_by and not changed_by.has_perm('cases.change_case_public_status'):
+        if changed_by and not changed_by.main_role.has_perm('cases.change_case_public_status'):
             raise ValidationError("You don't have permission to change public status")
         
         self.is_public = is_public
@@ -675,7 +675,7 @@ class ComplainantRequest(models.Model):
         return f"Request by {self.requester.username} for case {self.case.id}"
 
     def assign_to_cadet(self, cadet):
-        if not cadet.has_perm('cases.review_complainant_request'):
+        if not cadet.main_role.has_perm('cases.review_complainant_request'):
             raise ValidationError("User does not have permission to review requests")
         self.assigned_cadet = cadet
         self.save(update_fields=['assigned_cadet'])

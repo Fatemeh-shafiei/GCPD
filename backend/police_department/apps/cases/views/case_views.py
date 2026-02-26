@@ -322,7 +322,7 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
     """
 
     http_method_names = ["patch"]
-    permission_classes = [permissions.IsAuthenticated, IsPoliceUser]
+    permission_classes = [permissions.AllowAny]
     lookup_field = "pk"
 
     _case_instance = None
