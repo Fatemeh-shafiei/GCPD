@@ -8,13 +8,6 @@ from cases.views.case_views import (
     CrimeSceneCaseCreateView,
     CaseUpdateView,
 )
-from cases.views.assign_views import (
-    AssignCaptainView,
-    AssignDetectiveView,
-    AssignSergeantView,
-    AssignPoliceOfficerView,
-    AssignPatrolOfficerView,
-)
 from cases.views.suspect_views import (
     IntenseWantedSuspectListView,
     SuspectListView,
@@ -63,38 +56,9 @@ urlpatterns = [
         name="crime-scene-case-create",
     ),
     path(
-        "cases/<int:pk>/update/",
+        "cases/<int:pk>/",
         CaseUpdateView.as_view(),
         name="case-update",
-    ),
-
-    # =========================
-    # Assignment Views
-    # =========================
-    path(
-        "cases/<int:pk>/assign-captain/",
-        AssignCaptainView.as_view(),
-        name="case-assign-captain",
-    ),
-    path(
-        "cases/<int:pk>/assign-detective/",
-        AssignDetectiveView.as_view(),
-        name="case-assign-detective",
-    ),
-    path(
-        "cases/<int:pk>/assign-sergeant/",
-        AssignSergeantView.as_view(),
-        name="case-assign-sergeant",
-    ),
-    path(
-        "cases/<int:pk>/assign-police-officer/",
-        AssignPoliceOfficerView.as_view(),
-        name="case-assign-police-officer",
-    ),
-    path(
-        "cases/<int:pk>/assign-patrol-officer/",
-        AssignPatrolOfficerView.as_view(),
-        name="case-assign-patrol-officer",
     ),
 
     # =========================
