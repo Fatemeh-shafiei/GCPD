@@ -218,7 +218,7 @@ class EvidenceCreateSerializer(serializers.Serializer):
 
         u = request.user
         # If authority: allow any case
-        if u.has_perm("evidence.authority_view_evidence"):
+        if u.main_role.has_perm("evidence.authority_view_evidence"):
             self.fields["case"].queryset = BaseCase.objects.all()
             return
 
