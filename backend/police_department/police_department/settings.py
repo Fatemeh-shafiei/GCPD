@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.complaints",
     "apps.evidence",
     "apps.cases",
+    "apps.board",
 ]
 
 REST_FRAMEWORK = {

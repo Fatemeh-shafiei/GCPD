@@ -1,24 +1,9 @@
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
 
 class Board(models.Model):
-    """Detective investigation board for organizing case information"""
-    detective = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="detective_boards",
-        limit_choices_to={'main_role__name__icontains': 'detective'}
-    )
-    
-    sergeant = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="supervised_boards",
-        limit_choices_to={'main_role__name__icontains': 'sergeant'},
-        null=True,
-        blank=True
-    )
-    
+    # board has a case, case has a detectie, detective is the author
     case = models.ForeignKey(
         'cases.BaseCase',
         on_delete=models.CASCADE,
@@ -43,58 +28,27 @@ class Board(models.Model):
         ]
         ordering = ['-updated_at']
 
+    @property
+    def detective(self):
+        return self.case.detective if self.case else None
+
+    @classmethod
+    def create_for_case(cls, case):
+        """Factory method to create a board for a given case"""
+        if not case.detective:
+            raise ValidationError("Case must have an assigned detective to create a board")
+        if cls.objects.filter(case=case).exists():
+            raise ValidationError("A board already exists for this case")
+        board = cls.objects.create(
+            case=case,
+            title=f"{case.title} Investigation Board",
+            description=f"Detective board for the case: {case.title}",
+            is_active=True
+        )
+        return board
+
     def __str__(self):
         return f"Board: {self.title} - Detective: {self.detective.username}"
-
-
-class Note(models.Model):
-    """Investigation notes for the detective board"""
-    title = models.CharField(max_length=128)
-    content = models.TextField()  # Changed from 'context' to 'content' (more standard)
-    
-    board = models.ForeignKey(
-        Board,
-        on_delete=models.CASCADE,
-        related_name="notes"
-    )
-    
-    author = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="authored_notes"
-    )
-    
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    
-    # Note priority/importance
-    PRIORITY_CHOICES = [
-        ('low', 'Low'),
-        ('medium', 'Medium'),
-        ('high', 'High'),
-        ('critical', 'Critical'),
-    ]
-    priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default='medium')
-    
-    # Note categories
-    CATEGORY_CHOICES = [
-        ('observation', 'Observation'),
-        ('hypothesis', 'Hypothesis'),
-        ('evidence', 'Evidence Related'),
-        ('witness', 'Witness Information'),
-        ('suspect', 'Suspect Information'),
-        ('timeline', 'Timeline'),
-        ('other', 'Other'),
-    ]
-    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='observation')
-    
-    is_pinned = models.BooleanField(default=False)
-
-    class Meta:
-        ordering = ['-is_pinned', '-updated_at']
-
-    def __str__(self):
-        return f"{self.title} - {self.board.title}"
 
 
 class BoardItem(models.Model):
@@ -104,9 +58,6 @@ class BoardItem(models.Model):
         ('evidence', 'Evidence'),
         ('person', 'Person'),
         ('location', 'Location'),
-        ('vehicle', 'Vehicle'),
-        ('document', 'Document'),
-        ('timeline_event', 'Timeline Event'),
         ('other', 'Other'),
     ]
     
@@ -119,6 +70,11 @@ class BoardItem(models.Model):
     item_type = models.CharField(max_length=20, choices=ITEM_TYPE_CHOICES)
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+
+    def save(self, *args, **kwargs):
+        if self.item_type == 'other' and not self.description:
+            raise ValidationError("Description is required for 'Other' item type")
+        super().save(*args, **kwargs)
     
     # Generic foreign key fields for linking to actual objects
     # This allows linking to evidence, cases, users, etc.
@@ -137,14 +93,16 @@ class BoardItem(models.Model):
         blank=True,
         related_name="person_board_items"
     )
-    
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="added_board_items"
+        related_name="added_board_items",
+        null=True,
+        blank=True,
     )
 
     class Meta:
@@ -174,62 +132,18 @@ class BoardItemConnection(models.Model):
         on_delete=models.CASCADE,
         related_name="incoming_connections"
     )
-    
-    # Connection properties
-    CONNECTION_TYPE_CHOICES = [
-        ('related', 'Related'),
-        ('leads_to', 'Leads To'),
-        ('caused_by', 'Caused By'),
-        ('witnessed_by', 'Witnessed By'),
-        ('owned_by', 'Owned By'),
-        ('located_at', 'Located At'),
-        ('timeline', 'Timeline Sequence'),
-        ('contradicts', 'Contradicts'),
-        ('supports', 'Supports'),
-        ('custom', 'Custom'),
-    ]
-    
-    connection_type = models.CharField(max_length=20, choices=CONNECTION_TYPE_CHOICES, default='related')
-    label = models.CharField(max_length=100, blank=True, help_text="Custom label for the connection")
-    description = models.TextField(blank=True)
-    
-    # Visual properties for the connection line
-    color = models.CharField(max_length=7, default='#000000')  # Hex color
-    line_style = models.CharField(
-        max_length=10,
-        choices=[
-            ('solid', 'Solid'),
-            ('dashed', 'Dashed'),
-            ('dotted', 'Dotted'),
-        ],
-        default='solid'
-    )
-    
-    # Strength or confidence in the connection
-    STRENGTH_CHOICES = [
-        ('weak', 'Weak'),
-        ('medium', 'Medium'),
-        ('strong', 'Strong'),
-        ('confirmed', 'Confirmed'),
-    ]
-    strength = models.CharField(max_length=10, choices=STRENGTH_CHOICES, default='medium')
-    
+        
+    description = models.TextField(blank=True)    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="created_connections"
-    )
 
     class Meta:
         # Prevent duplicate connections between same items
-        unique_together = ['from_item', 'to_item', 'connection_type']
+        unique_together = ['from_item', 'to_item']
         ordering = ['created_at']
 
     def __str__(self):
-        return f"{self.from_item.title} → {self.to_item.title} ({self.connection_type})"
+        return f"{self.from_item.title} → {self.to_item.title}"
 
     def clean(self):
         """Validate that items belong to the same board and connection is not self-referential"""

@@ -42,6 +42,9 @@ RBAC = {
             "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "board.view_access_board",
+            "board.edit_access_board",
+            "board.supervise_board",
         ],
     },
     "Sergeant": {
