@@ -44,8 +44,6 @@ import {
   ComplaintStatusColors,
   isCadet,
   isReviewingOfficer,
-  UserRole,
-  type UserRoleType,
   type ComplaintStatusType,
 } from "../../types/roles";
 import type { Complaint } from "../../lib/api";
