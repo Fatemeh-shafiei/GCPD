@@ -18,7 +18,7 @@ RBAC = {
             "evidence.edit_delete_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-            "cases.can_be_patrol_officer",
+            "cases.can_be_police_officer",
             "cases.approve_crime_scene"
         ],
     },
@@ -30,7 +30,7 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-            "cases.can_be_police_officer",
+            "cases.can_be_patrol_officer",
             "cases.approve_crime_scene",
         ],
     },
@@ -39,7 +39,7 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-            "review_complainant_request",
+            "cases.review_complainant_request",
         ],
     },
     "Detective": {
@@ -97,7 +97,7 @@ RBAC = {
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-            "can_be_captain", 
+            "cases.can_be_captain",
             "cases.assign_detective",
             "cases.assign_sergeant",
             "cases.approve_crime_scene",
