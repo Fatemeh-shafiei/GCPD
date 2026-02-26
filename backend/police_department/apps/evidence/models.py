@@ -205,7 +205,7 @@ class Biological(Evidence):
         super().save(*args, **kwargs)
 
     def assign_coroner(self, user):
-        if not user.has_perm("evidence.coroner_view_evidence"):
+        if not user.main_role.has_perm("evidence.coroner_view_evidence"):
             raise ValidationError("User does not have permission to assign coroner")
         self.coroner = user
         self.save(update_fields=["coroner"])

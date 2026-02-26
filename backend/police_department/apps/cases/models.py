@@ -106,7 +106,7 @@ class BaseCase(models.Model):
         if not assigned_by or assigned_by != self.detective:
             raise ValidationError("Only the case detective can assign a police officer")
         
-        if not user.has_perm('cases.can_be_police_officer'):
+        if not user.main_role.has_perm('cases.can_be_police_officer'):
             raise ValidationError(f"User {user.username} is not qualified to be a police officer")
     
         if self.status != self.Status.INVESTIGATION_BY_DETECTIVE:
@@ -121,7 +121,7 @@ class BaseCase(models.Model):
         if not assigned_by or assigned_by != self.detective:
             raise ValidationError("Only the case detective can assign a patrol officer")
         
-        if not user.has_perm('cases.can_be_patrol_officer'):
+        if not user.main_role.has_perm('cases.can_be_patrol_officer'):
             raise ValidationError(f"User {user.username} is not qualified to be a patrol officer")
         
         if self.status != self.Status.INVESTIGATION_BY_DETECTIVE:
@@ -136,7 +136,7 @@ class BaseCase(models.Model):
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
             raise ValidationError("Only the case captain can assign a detective")
         
-        if not user.has_perm('cases.can_be_detective'):
+        if not user.main_role.has_perm('cases.can_be_detective'):
             raise ValidationError(f"User {user.username} is not qualified to be a detective")
         
         if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
@@ -155,7 +155,7 @@ class BaseCase(models.Model):
         if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
             raise ValidationError("Only the case captain can assign a sergeant")
         
-        if not user.has_perm('cases.can_be_sergeant'):
+        if not user.main_role.has_perm('cases.can_be_sergeant'):
             raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
         
         if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
@@ -174,7 +174,7 @@ class BaseCase(models.Model):
         if not assigned_by or not assigned_by.has_perm('cases.assign_captain'):
             raise ValidationError("You don't have permission to assign a captain")
         
-        if not user.has_perm('cases.can_be_captain'):
+        if not user.main_role.has_perm('cases.can_be_captain'):
             raise ValidationError(f"User {user.username} is not qualified to be a captain")
         
         if self.status not in [self.Status.CREATED]:

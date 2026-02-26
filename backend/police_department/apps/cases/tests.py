@@ -566,4 +566,80 @@ class ComplainantRequestModelTest(TestCase):
         with self.assertRaises(ValidationError) as context:
             request.reject("No reason")
         self.assertIn("Only pending requests", str(context.exception))
+
+
+class CaseStatusSignalTests(TestCase):
+    def setUp(self):
+        self.reporting_officer = User.objects.create_user(
+            username='signal_officer',
+            email='signal_officer@test.com',
+            password='test123',
+            phone='09444444444',
+            national_id='4444444444'
+        )
+        self.suspect_user_1 = User.objects.create_user(
+            username='signal_suspect_1',
+            email='signal_suspect_1@test.com',
+            password='test123',
+            phone='09555555555',
+            national_id='5555555555'
+        )
+        self.suspect_user_2 = User.objects.create_user(
+            username='signal_suspect_2',
+            email='signal_suspect_2@test.com',
+            password='test123',
+            phone='09666666666',
+            national_id='6666666666'
+        )
+        self.case = CrimeSceneCase.objects.create(
+            reporting_officer=self.reporting_officer,
+            title="Signal Workflow Case",
+            description="Case for signal workflow test",
+            location="Tehran",
+            occurred_at=timezone.now(),
+            status=CrimeSceneCase.Status.INVESTIGATION_BY_DETECTIVE,
+        )
+
+    def test_case_moves_to_pretrial_when_all_suspects_arrested(self):
+        suspect1 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_1,
+            crime_level=2,
+            status=Suspect.Status.WANTED,
+        )
+        suspect2 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_2,
+            crime_level=3,
+            status=Suspect.Status.WANTED,
+        )
+
+        suspect1.transition_to(Suspect.Status.ARRESTED)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.INVESTIGATION_BY_DETECTIVE)
+
+        suspect2.transition_to(Suspect.Status.ARRESTED)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.PRE_TRIAL_PREPARATION)
+
+    def test_case_does_not_move_to_pretrial_if_any_suspect_not_arrested(self):
+        suspect1 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_1,
+            crime_level=2,
+            status=Suspect.Status.ARRESTED,
+        )
+        suspect2 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_2,
+            crime_level=3,
+            status=Suspect.Status.UNDER_DETECTIVE_INVESTIGATION,
+        )
+
+        suspect1.notes = "already arrested"
+        suspect1.save()
+
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.INVESTIGATION_BY_DETECTIVE)
+        self.assertNotEqual(suspect2.status, Suspect.Status.ARRESTED)
     

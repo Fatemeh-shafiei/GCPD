@@ -45,6 +45,7 @@ RBAC = {
             "board.view_access_board",
             "board.edit_access_board",
             "board.supervise_board",
+            "interrogations.score_interrogation",
         ],
     },
     "Sergeant": {
@@ -52,6 +53,8 @@ RBAC = {
            "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "interrogations.score_interrogation",
+
         ],
     },
     "Judge": {
@@ -67,13 +70,16 @@ RBAC = {
             "evidence.review_evidence",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "interrogations.review_interrogation",
+            "interrogations.approve_interrogation",
         ],
     },
     "Captain": {
         "perms": [
-
+            "interrogations.review_interrogation",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+
         ],
     },
     "Coroner": {
