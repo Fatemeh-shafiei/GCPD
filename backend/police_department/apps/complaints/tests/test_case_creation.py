@@ -36,6 +36,8 @@ class CaseCreationFromComplaintSignalTests(TestCase):
             ComplaintCase.objects.filter(complaint=complaint).exists(),
             "Expected a ComplaintCase to be created when complaint reaches CASE_CREATED",
         )
+        print("ComplaintCase count after CASE_CREATED save:", ComplaintCase.objects.filter(complaint=complaint).count())
+
 
     def test_case_not_created_for_other_statuses(self):
         complaint = self._make_complaint(status=Complaint.Status.UNDER_OFFICER_REVIEW)
