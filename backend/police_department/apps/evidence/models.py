@@ -285,3 +285,9 @@ class OtherEvidence(Evidence):
         if not self.evidence_type:
             self.evidence_type = EvidenceType.OTHER
         super().save(*args, **kwargs)
+        
+# class EvidenceFile(models.Model):
+#     evidence = models.ForeignKey(Evidence, on_delete=models.CASCADE, related_name="files")
+#     file = models.FileField(upload_to=evidence_upload_path)
+#     file_type = models.CharField(max_length=20)  # e.g. "photo", "document"
+#     uploaded_at = models.DateTimeField(auto_now_add=True)
