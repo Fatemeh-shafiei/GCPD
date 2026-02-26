@@ -15,8 +15,9 @@ import {
   MenuUnfoldOutlined,
   DashboardOutlined,
   UserOutlined,
-  SettingOutlined,
   LogoutOutlined,
+  FileTextOutlined,
+  OrderedListOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
@@ -30,6 +31,16 @@ const menuItems = [
     icon: <DashboardOutlined />,
     label: "Dashboard",
   },
+  {
+    key: "/dashboard/complaints/file",
+    icon: <FileTextOutlined />,
+    label: "File Complaint",
+  },
+  {
+    key: "/dashboard/complaints",
+    icon: <OrderedListOutlined />,
+    label: "My Complaints",
+  },
 ];
 
 export default function DashboardLayout() {
@@ -37,7 +48,7 @@ export default function DashboardLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation()
+  const location = useLocation();
 
   const handleMenuClick = ({ key }: { key: string }) => {
     navigate(key);
@@ -68,7 +79,7 @@ export default function DashboardLayout() {
         )}
       </div>
       <Menu
-      className="bg-transparent border-0"
+        className="bg-transparent border-0"
         mode="inline"
         selectedKeys={[location.pathname]}
         items={menuItems}
