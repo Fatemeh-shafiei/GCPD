@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from apps.cases.models import BaseCase, Suspect
 from apps.accounts.serializer import UserPublicSerializer
+from apps.accounts.models import User
 
 
 class SuspectListSerializer(serializers.ModelSerializer):
@@ -34,12 +35,13 @@ class SuspectDetailSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at', 'wanted_score']
 
-
 class SuspectCreateSerializer(serializers.ModelSerializer):
     """
     Serializer for creating a new suspect.
     Used in: POST /api/cases/{id}/suspects/
     """
+    user_id = serializers.IntegerField(write_only=True)
+    crime_level = serializers.IntegerField()
     photo = serializers.ImageField(
         required=False,
         allow_null=True,
@@ -64,12 +66,43 @@ class SuspectCreateSerializer(serializers.ModelSerializer):
             )
         return value
     
+    def validate(self, data):
+        user_id = data.get('user_id')
+        if user_id:
+            try:
+                User.objects.get(id=user_id)
+            except User.DoesNotExist:
+                raise serializers.ValidationError(
+                    {"user_id": f"User with id {user_id} does not exist"}
+                )
+        return data
+    
     def create(self, validated_data):
         case_id = self.context.get('case_id')
         if not case_id:
             raise serializers.ValidationError(
                 {"case_id": "Case ID is required"}
             )
+        
+        # Get the case to access its status
+        from apps.cases.models import ComplaintCase, CrimeSceneCase
+        try:
+            case = ComplaintCase.objects.get(id=case_id)
+        except ComplaintCase.DoesNotExist:
+            try:
+                case = CrimeSceneCase.objects.get(id=case_id)
+            except CrimeSceneCase.DoesNotExist:
+                raise serializers.ValidationError(
+                    {"case_id": "Case not found"}
+                )
+        
+        # Check case status
+        from apps.cases.models import BaseCase
+        if case.status != BaseCase.Status.INVESTIGATION_BY_DETECTIVE:
+            raise serializers.ValidationError(
+                "Suspects can only be added during investigation phase"
+            )
+        
         return Suspect.objects.create(
             case_id=case_id,
             **validated_data
@@ -80,6 +113,7 @@ class SuspectUpdateSerializer(serializers.ModelSerializer):
     Serializer for updating a single suspect.
     Used for editing info and for detective acquitting a suspect.
     """
+    crime_level = serializers.IntegerField(required=False)
     photo = serializers.ImageField(
         required=False,
         allow_null=True,
@@ -167,16 +201,33 @@ class SuspectUpdateSerializer(serializers.ModelSerializer):
         
         return instance
 
-class SuspectWantedSerializer(serializers.Serializer):
+class SuspectWantedSerializer(serializers.ModelSerializer):
     """
     Serializer for wanted suspect calculations.
-    Used internally for wanted score and reward amount.
+    Shows suspects with INTENSE_WANTED status including photo, details, and reward amount.
     """
-    wanted_score = serializers.IntegerField(
-        read_only=True,
-        help_text="Calculated wanted score based on crime level and time"
-    )
-    reward_amount = serializers.IntegerField(
-        read_only=True,
-        help_text="Reward amount in Rials (wanted_score * 20,000,000)"
-    )
+    reward_amount = serializers.SerializerMethodField()
+    user_details = UserPublicSerializer(source='user', read_only=True)
+    
+    class Meta:
+        model = Suspect
+        fields = [
+            'id', 
+            'user_details', 
+            'photo', 
+            'crime_level', 
+            'wanted_score', 
+            'reward_amount', 
+            'status',
+            'created_at'
+        ]
+        read_only_fields = fields
+    
+    def get_reward_amount(self, obj):
+        return obj.reward_amount
+    
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # For backward compatibility, also include user field
+        data['user'] = data['user_details']
+        return data
