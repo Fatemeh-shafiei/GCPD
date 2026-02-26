@@ -25,6 +25,7 @@ class Interrogation(models.Model):
     location = models.CharField(max_length=255)
     notes = models.TextField(blank=True)  
     captain_note = models.TextField(blank=True)
+    chief_note = models.TextField(blank=True)
     status = models.CharField(
         max_length=30,
         choices=Status.choices,

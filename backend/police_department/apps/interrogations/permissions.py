@@ -60,6 +60,15 @@ def _is_assigned_captain_can_approve(user, interrogation) -> bool:
     )
 
 
+def _is_chief_can_approve(user, interrogation) -> bool:
+    return bool(
+        user
+        and user.is_authenticated
+        and _is_in_group(user, "Chief")
+        and getattr(interrogation, "status", None) == interrogation.Status.CHIEF_REVIEW
+    )
+
+
 class InterrogationReadPermission(BasePermission):
     """
     Read access for interrogation resources.
@@ -107,17 +116,22 @@ class InterrogationScorePermission(BasePermission):
         return _is_assigned_detective(user, obj) or _is_assigned_sergeant(user, obj)
 
 
-class InterrogationCaptainApprovePermission(BasePermission):
+class InterrogationApprovalPermission(BasePermission):
     """
-    Captain approval access for interrogation resources.
+    Captain/Chief approval access for interrogation resources.
 
-    Only the assigned captain in Captain group may approve, and only when the
-    interrogation is waiting for captain review.
+    - Captain: must be assigned case captain and status must be `captain_review`.
+    - Chief: must be in Chief group and status must be `chief_review`.
     """
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(user and user.is_authenticated and _is_in_group(user, "Captain"))
+        return bool(
+            user
+            and user.is_authenticated
+            and (_is_in_group(user, "Captain") or _is_in_group(user, "Chief"))
+        )
 
     def has_object_permission(self, request, view, obj):
-        return _is_assigned_captain_can_approve(request.user, obj)
+        user = request.user
+        return _is_assigned_captain_can_approve(user, obj) or _is_chief_can_approve(user, obj)

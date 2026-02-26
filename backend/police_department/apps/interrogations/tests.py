@@ -233,6 +233,24 @@ class InterrogationScoreAPITests(TestCase):
         self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
         self.assertEqual(detail_response.data["captain_note"], "Send to chief")
 
+    def test_chief_can_approve_on_same_patch_endpoint_in_chief_review(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+        self.client.force_authenticate(user=self.captain)
+        self.client.patch(self.approve_url, {"approve": True, "note": "Captain approved"}, format="json")
+
+        self.client.force_authenticate(user=self.chief)
+        response = self.client.patch(self.approve_url, {"approve": True, "note": "Chief approved"}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.APPROVED)
+        self.assertEqual(self.interrogation.chief_note, "Chief approved")
+        self.assertEqual(response.data["status"], Interrogation.Status.APPROVED)
+        self.assertEqual(response.data["chief_note"], "Chief approved")
+
     def test_captain_cannot_change_other_interrogation_fields_on_patch(self):
         self.client.force_authenticate(user=self.detective)
         self.client.post(self.url, {"score": 8}, format="json")
@@ -267,6 +285,39 @@ class InterrogationScoreAPITests(TestCase):
         self.assertIn("approve", response.data)
         self.interrogation.refresh_from_db()
         self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
+
+    def test_chief_cannot_approve_when_not_their_turn(self):
+        self.client.force_authenticate(user=self.chief)
+        response = self.client.patch(self.approve_url, {"approve": True, "note": "Premature"}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.PENDING)
+
+    def test_captain_cannot_approve_again_after_chief_review_starts(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+
+        self.client.force_authenticate(user=self.captain)
+        first_response = self.client.patch(
+            self.approve_url,
+            {"approve": True, "note": "Captain first approval"},
+            format="json",
+        )
+        self.assertEqual(first_response.status_code, status.HTTP_200_OK)
+
+        second_response = self.client.patch(
+            self.approve_url,
+            {"approve": True, "note": "Captain second approval"},
+            format="json",
+        )
+
+        self.assertEqual(second_response.status_code, status.HTTP_403_FORBIDDEN)
+        self.interrogation.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.CHIEF_REVIEW)
+        self.assertEqual(self.interrogation.captain_note, "Captain first approval")
 
 
 class InterrogationCreationSignalTests(TestCase):
@@ -333,31 +384,8 @@ class InterrogationCreationSignalTests(TestCase):
             1,
         )
 
-    def test_case_moves_to_pretrial_when_all_suspects_arrested(self):
+    def test_case_moves_to_pretrial_when_all_suspects_are_interrogated(self):
         suspect_user_2 = self._create_user("suspect_sig_2", 26)
-        suspect1 = Suspect.objects.create(
-            case=self.case,
-            user=self.suspect_user,
-            crime_level=2,
-            status=Suspect.Status.WANTED,
-        )
-        suspect2 = Suspect.objects.create(
-            case=self.case,
-            user=suspect_user_2,
-            crime_level=3,
-            status=Suspect.Status.WANTED,
-        )
-
-        suspect1.transition_to(Suspect.Status.ARRESTED)
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.status, CrimeSceneCase.Status.CREATED)
-
-        suspect2.transition_to(Suspect.Status.ARRESTED)
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.status, CrimeSceneCase.Status.PRE_TRIAL_PREPARATION)
-
-    def test_case_does_not_move_to_pretrial_if_any_suspect_not_arrested(self):
-        suspect_user_2 = self._create_user("suspect_sig_3", 27)
         suspect1 = Suspect.objects.create(
             case=self.case,
             user=self.suspect_user,
@@ -368,12 +396,54 @@ class InterrogationCreationSignalTests(TestCase):
             case=self.case,
             user=suspect_user_2,
             crime_level=3,
-            status=Suspect.Status.UNDER_DETECTIVE_INVESTIGATION,
+            status=Suspect.Status.ARRESTED,
         )
 
-        suspect1.notes = "already arrested"
-        suspect1.save()
+        Interrogation.objects.create(
+            case=self.case,
+            suspect=self.suspect_user,
+            date_time=timezone.now(),
+            location=self.case.location,
+            status=Interrogation.Status.APPROVED,
+        )
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.CREATED)
+
+        Interrogation.objects.create(
+            case=self.case,
+            suspect=suspect_user_2,
+            date_time=timezone.now(),
+            location=self.case.location,
+            status=Interrogation.Status.APPROVED,
+        )
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.PRE_TRIAL_PREPARATION)
+
+    def test_case_does_not_move_to_pretrial_if_any_suspect_not_interrogated(self):
+        suspect_user_2 = self._create_user("suspect_sig_3", 27)
+        Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.ARRESTED,
+        )
+        suspect2 = Suspect.objects.create(
+            case=self.case,
+            user=suspect_user_2,
+            crime_level=3,
+            status=Suspect.Status.ARRESTED,
+        )
+
+        Interrogation.objects.create(
+            case=self.case,
+            suspect=self.suspect_user,
+            date_time=timezone.now(),
+            location=self.case.location,
+            status=Interrogation.Status.APPROVED,
+        )
 
         self.case.refresh_from_db()
         self.assertEqual(self.case.status, CrimeSceneCase.Status.CREATED)
-        self.assertNotEqual(suspect2.status, Suspect.Status.ARRESTED)
+        self.assertTrue(
+            Suspect.objects.filter(case=self.case, user=suspect2.user).exists()
+        )
