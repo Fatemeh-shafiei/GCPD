@@ -49,6 +49,7 @@ services:
     command: >
       sh -c "python police_department/manage.py migrate &&
              python police_department/manage.py bootstrap_roles &&
+             python police_department/manage.py create_test_users &&
              python police_department/manage.py runserver 0.0.0.0:8000"
     networks:
       - gcpd_network
