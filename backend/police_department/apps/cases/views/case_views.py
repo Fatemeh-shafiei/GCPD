@@ -109,7 +109,7 @@ class PublicCaseListView(generics.ListAPIView):
     only returns cases where `is_public=True`, ordered by `-created_at`.
     """
 
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
     serializer_class = CaseListSerializer
 
     def get_queryset(self):
@@ -136,7 +136,7 @@ class MyCaseListView(generics.ListAPIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPoliceUser]
     serializer_class = CaseListSerializer
-
+                                                                
     def get_queryset(self):
         """
         Return a queryset of cases where the user is involved as police,
