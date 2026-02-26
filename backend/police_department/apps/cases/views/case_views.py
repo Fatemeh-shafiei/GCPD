@@ -237,7 +237,6 @@ class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
         )
 
 
-        # تعیین سطح دسترسی
         if can_view_all_details:
             self._access_level = "god"
         elif is_involved_police:
