@@ -566,4 +566,6 @@ class ComplainantRequestModelTest(TestCase):
         with self.assertRaises(ValidationError) as context:
             request.reject("No reason")
         self.assertIn("Only pending requests", str(context.exception))
+
+
     

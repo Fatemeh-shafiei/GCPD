@@ -17,7 +17,18 @@ class Role(models.Model):
         null=True,
         blank=True,
     )
-
+    def has_perm(self, permission_string):
+        if not self.group:
+            return False
+        
+        try:
+            app_label, codename = permission_string.split('.')
+            return self.group.permissions.filter(
+                content_type__app_label=app_label,
+                codename=codename
+            ).exists()
+        except ValueError:
+            return False
     is_active = models.BooleanField(default=True)
     is_exclusive = models.BooleanField(default=False)
 

@@ -9,13 +9,14 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework import status
 from apps.accounts.permissions import HasPerm
-from .models import Evidence, Biological
+from .models import Evidence, Biological, EvidenceAttachment
 from .serializers import (
     EvidenceCreateSerializer,
     EvidenceDetailSerializer,
     EvidenceUpdateSerializer,
     CoronerBiologicalEvidenceSerializer,
     CoronerAssignedEvidenceSerializer,
+    EvidenceAttachmentSerializer,
 )
 
 from drf_spectacular.utils import extend_schema, OpenApiExample
@@ -179,7 +180,7 @@ class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
         evidence = get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
 
         # Chiefs (authority_view_evidence) can access any evidence
-        if user.has_perm("evidence.authority_view_evidence"):
+        if user.main_role.has_perm("evidence.authority_view_evidence"):
             return evidence
 
         # Check permission based on method
@@ -188,7 +189,7 @@ class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
         else:
             required_perm = "evidence.edit_delete_evidence"
 
-        if not user.has_perm(required_perm):
+        if not user.main_role.has_perm(required_perm):
             raise get_object_or_404(Evidence, pk=-1)
 
         # Other users must be related to the case

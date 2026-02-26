@@ -9,7 +9,7 @@ class CanViewBiological(BasePermission):
         if not user or not user.is_authenticated:
             return False
 
-        if user.has_perm("evidence.officer_view_evidence"):
+        if user.main_role.has_perm("evidence.officer_view_evidence"):
             return True
 
-        return user.has_perm("evidence.coroner_view_evidence") and obj.coroner_id == user.id
+        return user.main_role.has_perm("evidence.coroner_view_evidence") and obj.coroner_id == user.id
