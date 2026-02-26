@@ -4,6 +4,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
+from backend.police_department.apps.accounts.models import User
 from cases.models import ComplainantRequest
 from cases.permissions import IsCadet, IsOwnerOrReadOnly, CanViewAllRequests
 from cases.serializers.request_serializers import (
@@ -48,15 +49,29 @@ class CaseComplainantRequestCreateView(ValidationErrorResponseMixin, generics.Cr
         context["case_id"] = self.kwargs.get("case_id")
         return context
 
+    def perform_create(self, serializer):
+        """
+        Assign a random cadet to the request.
+        """
+        # Find a random active cadet
+        cadet = User.objects.filter(
+            groups__name='Cadet',
+            is_active=True
+        ).order_by('?').first()
+        
+        if not cadet:
+            raise ValidationError(
+                "No cadet available to review requests. Please try again later."
+            )
+        
+        serializer.save(assigned_cadet=cadet)
+
     def create(self, request, *args, **kwargs):
-        """
-        Handle ValidationError from model/serializer clean methods.
-        """
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         try:
-            self.perform_create(serializer)
+            self.perform_create(serializer)  
         except ValidationError as exc:
             return self.build_validation_error_response(exc)
 
@@ -208,6 +223,10 @@ class ComplainantRequestReviewView(ValidationErrorResponseMixin, generics.Update
         """
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
+
+        if instance.assigned_cadet_id != request.user.id:
+            raise PermissionDenied("This request is assigned to another cadet.")
+        
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
 
