@@ -90,12 +90,6 @@ class CaseSuspectListView(CaseResolutionMixin, generics.ListAPIView):
     serializer_class = SuspectListSerializer
     lookup_field = "case_id"
 
-    def get_base_case_queryset(self):
-        """
-        Use BaseCase queryset from mixin for case resolution.
-        """
-        return super().get_base_case_queryset()
-
     def get_case(self) -> BaseCase:
         """
         Resolve the underlying case using the mixin.
@@ -198,7 +192,7 @@ class SuspectUpdateView(generics.UpdateAPIView):
         """
         Handle partial updates with proper ValidationError handling.
         """
-        partial = kwargs.pop("partial", True)
+        partial = kwargs.pop("partial", False)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
