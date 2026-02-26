@@ -12,7 +12,8 @@ from django.core.validators import FileExtensionValidator
 
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
-    description = models.TextField(blank=True) 
+    description = models.TextField(blank=True)
+    notes = models.TextField(blank=True)  
     location = models.CharField(max_length=255)
     occurred_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
