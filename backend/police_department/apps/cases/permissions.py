@@ -220,6 +220,15 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
         return False
 
 
+class CanViewAllRequests(permissions.BasePermission):
+    """
+    Allow access to view all complainant requests.
+    For admins, police chief, and other authorized roles.
+    """
+    def has_permission(self, request, view):
+        return request.user.has_perm('cases.view_all_complainant_requests')
+
+
 # ========== Case Permissions ==========
 
 class CanChangeCasePublicStatus(permissions.BasePermission):

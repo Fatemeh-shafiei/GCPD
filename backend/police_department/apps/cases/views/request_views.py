@@ -2,11 +2,10 @@ from django.core.exceptions import ValidationError
 
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 
 from cases.models import ComplainantRequest
-from cases.permissions import IsCadet, IsOwnerOrReadOnly
+from cases.permissions import IsCadet, IsOwnerOrReadOnly, CanViewAllRequests
 from cases.serializers.request_serializers import (
     ComplainantRequestCreateSerializer,
     ComplainantRequestListSerializer,
@@ -15,7 +14,20 @@ from cases.serializers.request_serializers import (
 )
 
 
-class CaseComplainantRequestCreateView(generics.CreateAPIView):
+class ValidationErrorResponseMixin:
+    """
+    Mixin providing a helper for returning consistent ValidationError responses.
+    """
+
+    @staticmethod
+    def build_validation_error_response(exc: ValidationError):
+        detail = getattr(exc, "message_dict", None) or getattr(
+            exc, "messages", None
+        ) or str(exc)
+        return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CaseComplainantRequestCreateView(ValidationErrorResponseMixin, generics.CreateAPIView):
     """
     Create a new complainant request for a given case.
 
@@ -46,10 +58,7 @@ class CaseComplainantRequestCreateView(generics.CreateAPIView):
         try:
             self.perform_create(serializer)
         except ValidationError as exc:
-            detail = getattr(exc, "message_dict", None) or getattr(
-                exc, "messages", None
-            ) or str(exc)
-            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+            return self.build_validation_error_response(exc)
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -102,10 +111,10 @@ class ComplainantRequestListView(generics.ListAPIView):
     """
     List all complainant requests.
 
-    Restricted to admin users.
+    Restricted to users with `CanViewAllRequests` permission.
     """
 
-    permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    permission_classes = [permissions.IsAuthenticated, CanViewAllRequests]
     serializer_class = ComplainantRequestListSerializer
 
     def get_queryset(self):
@@ -123,8 +132,9 @@ class ComplainantRequestDetailView(generics.RetrieveAPIView):
 
     Access rules:
     - Request owner (requester) can view.
-    - Cadets can view any request (for review).
-    - Admin users can view all.
+    - Cadets can view pending or assigned requests.
+    - Police personnel involved in the underlying case can view.
+    - Users with `CanViewAllRequests` permission can view all.
     """
 
     permission_classes = [permissions.IsAuthenticated]
@@ -135,19 +145,37 @@ class ComplainantRequestDetailView(generics.RetrieveAPIView):
 
     def get_object(self):
         """
-        Enforce object-level permissions based on ownership, cadet role, or admin.
+        Enforce object-level permissions based on ownership, cadet role,
+        case involvement, or global view-all permission.
         """
         obj = super().get_object()
         request = self.request
         user = request.user
 
-        # Admin users can always view
-        if user.is_staff:
+        # Users with global permission can always view
+        if CanViewAllRequests().has_permission(request, self):
             return obj
 
-        # Cadets can view for review
+        # Cadets can view only:
+        # - Pending requests (for review)
+        # - Requests already assigned to them
         if IsCadet().has_permission(request, self):
-            return obj
+            if obj.status == ComplainantRequest.Status.PENDING:
+                return obj
+            if obj.assigned_cadet_id == user.id:
+                return obj
+
+        # Police personnel involved in the case can view
+        case = obj.case
+        if case is not None and user.is_authenticated:
+            if user.id in {
+                case.detective_id,
+                case.sergeant_id,
+                case.captain_id,
+                case.police_officer_id,
+                case.patrol_officer_id,
+            }:
+                return obj
 
         # Owner-based check using IsOwnerOrReadOnly
         if IsOwnerOrReadOnly().has_object_permission(request, self, obj):
@@ -158,7 +186,7 @@ class ComplainantRequestDetailView(generics.RetrieveAPIView):
         )
 
 
-class ComplainantRequestReviewView(generics.UpdateAPIView):
+class ComplainantRequestReviewView(ValidationErrorResponseMixin, generics.UpdateAPIView):
     """
     Review a complainant request (approve or reject).
 
@@ -184,12 +212,10 @@ class ComplainantRequestReviewView(generics.UpdateAPIView):
         serializer.is_valid(raise_exception=True)
 
         try:
-            self.perform_update(serializer)
+            # Ensure the reviewing cadet is recorded
+            serializer.save(assigned_cadet=self.request.user)
         except ValidationError as exc:
-            detail = getattr(exc, "message_dict", None) or getattr(
-                exc, "messages", None
-            ) or str(exc)
-            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+            return self.build_validation_error_response(exc)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
 

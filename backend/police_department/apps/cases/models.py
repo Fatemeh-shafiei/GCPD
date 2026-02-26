@@ -665,6 +665,7 @@ class ComplainantRequest(models.Model):
         verbose_name_plural = "Complainant Requests"
         permissions = [
             ("review_complainant_request", "Can review complainant requests"),
+            ("view_all_complainant_requests", "View all complainant requests")
         ]
         ordering = ['-created_at']
 
