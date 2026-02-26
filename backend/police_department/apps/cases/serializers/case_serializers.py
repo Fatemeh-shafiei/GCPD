@@ -78,7 +78,8 @@ class CrimeSceneCaseDetailSerializer(serializers.ModelSerializer):
 class CrimeSceneCaseCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = CrimeSceneCase
-        fields = ['title', 'description', 'location', 'occurred_at', 'witnesses']
+        fields = ['id', 'title', 'description', 'location', 'occurred_at', 'witnesses']
+        read_only_fields = ['id'] 
     
     def create(self, validated_data):
         user = self.context['request'].user

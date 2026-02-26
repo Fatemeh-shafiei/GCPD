@@ -234,7 +234,7 @@ class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
 
         can_view_all_details = (
             user.is_authenticated 
-            and user.has_perm('cases.view_all_case_details')
+            and user.main_role.has_perm('cases.view_all_case_details')
         )
 
 
@@ -445,21 +445,21 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
 
         # Captain assignment (police chief or similar via permission)
         if "captain_id" in data:
-            if not user.has_perm("cases.assign_captain"):
+            if not user.main_role.has_perm("cases.assign_captain"):
                 raise PermissionDenied(
                     "You do not have permission to assign a captain to this case."
                 )
 
         # Detective assignment
         if "detective_id" in data:
-            if not user.has_perm("cases.assign_detective") and case.captain_id != user.id:
+            if not user.main_role.has_perm("cases.assign_detective") and case.captain_id != user.id:
                 raise PermissionDenied(
                     "You need either assign_detective permission or be the case captain."
                 )
 
         # Sergeant assignment
         if "sergeant_id" in data:
-            if not user.has_perm("cases.assign_sergeant") and case.captain_id != user.id:
+            if not user.main_role.has_perm("cases.assign_sergeant") and case.captain_id != user.id:
                 raise PermissionDenied(
                     "You need either assign_sergent permission or be the case captain."
                 )
