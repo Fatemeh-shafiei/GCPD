@@ -89,10 +89,17 @@ class ActiveUsersCountView(APIView):
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
     )
     def get(self, request):
-        return Response({"count": User.objects.filter(is_active=True).count()})
+        return Response(
+            {
+                "count": User.objects.filter(
+                    is_active=True,
+                    main_role__name__iexact="Citizen",
+                ).count()
+            }
+        )
 
 
-class ActiveOfficersCountView(APIView):
+class ActiveStaffCountView(APIView):
     permission_classes = []
 
     @extend_schema(
@@ -103,8 +110,9 @@ class ActiveOfficersCountView(APIView):
             {
                 "count": User.objects.filter(
                     is_active=True,
-                    main_role__name__icontains="officer",
-                ).count()
+                )
+                .exclude(main_role__name__iexact="Citizen")
+                .count()
             }
         )
 

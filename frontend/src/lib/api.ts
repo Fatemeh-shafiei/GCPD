@@ -209,9 +209,9 @@ export async function getActiveUsersCount(): Promise<number> {
   return data.count;
 }
 
-export async function getActiveOfficersCount(): Promise<number> {
+export async function getActiveStaffCount(): Promise<number> {
   const response = await authorizedFetch(
-    `${API_BASE_URL}/accounts/stats/active-officers/`,
+    `${API_BASE_URL}/accounts/stats/active-staff/`,
     {
       headers: getAuthHeaders(),
     },
