@@ -71,7 +71,6 @@ class BaseCase(models.Model):
         INVESTIGATION_BY_DETECTIVE = 'investigation_by_detective', 'Investigation by Detective'
         SUSPECT_ASSIGNED = 'suspect_assigned', 'Suspect Assigned'
         INTERROGATION_STARTED = 'interrogation_started', 'Interrogation Started'
-        REVIEW = 'review', 'Review'
         PRE_TRIAL_PREPARATION = 'pre_trial_preparation', 'Pre-trial Preparation'
         TRIAL_HELD = 'trial_held', 'Trial Held'
         CLOSED = 'closed', 'Closed'
@@ -537,10 +536,10 @@ class Suspect(models.Model):
             self.Status.TRIAL_ACQUITTED: [],            # Final state
             self.Status.CONVICTED: [],                  # Final state
         }
-        
+
         if new_status not in valid_transitions.get(self.status, []):
             raise ValidationError(f"Cannot transition from {self.get_status_display()} to {dict(self.Status.choices)[new_status]}")
-        
+
         self.add_status_history(
                         old_status=self.status,
                         new_status=new_status,
@@ -548,13 +547,19 @@ class Suspect(models.Model):
                     )
 
         self.status = new_status
-        
+
         if new_status == self.Status.ARRESTED:
             self.arrest_date = timezone.now()
+            # Update case status to INTERROGATION_STARTED on first arrest
+            if self.case and self.case.status != BaseCase.Status.INTERROGATION_STARTED:
+                BaseCase.objects.filter(pk=self.case.pk).update(
+                    status=BaseCase.Status.INTERROGATION_STARTED,
+                    updated_at=timezone.now()
+                )
 
-        self.save(update_fields=['status', 'updated_at'])
+        self.save(update_fields=['status', 'arrest_date', 'updated_at'])
 
-        
+
         return self
     
     def add_status_history(self, old_status, new_status):

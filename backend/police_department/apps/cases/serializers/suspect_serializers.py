@@ -231,3 +231,46 @@ class SuspectWantedSerializer(serializers.ModelSerializer):
         # For backward compatibility, also include user field
         data['user'] = data['user_details']
         return data
+
+
+class SuspectArrestSerializer(serializers.Serializer):
+    """
+    Serializer for arresting a suspect by police/patrol officer.
+    Used in: POST /api/suspects/{id}/arrest/
+    """
+    notes = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Optional notes about the arrest"
+    )
+
+    def validate(self, data):
+        """Validate that suspect can be arrested"""
+        suspect = self.instance
+        if not suspect:
+            raise serializers.ValidationError("Suspect not found")
+
+        # Check if suspect is in WANTED or INTENSE_WANTED status
+        if suspect.status not in [Suspect.Status.WANTED, Suspect.Status.INTENSE_WANTED]:
+            raise serializers.ValidationError(
+                f"Can only arrest suspects in WANTED or INTENSE_WANTED status. "
+                f"Current status: {suspect.get_status_display()}"
+            )
+
+        return data
+
+    def update(self, instance, validated_data):
+        """Transition suspect to ARRESTED status"""
+        notes = validated_data.get('notes', '')
+
+        # Transition to ARRESTED (this will also update case status and set arrest_date)
+        instance.transition_to(Suspect.Status.ARRESTED)
+
+        # Add arrest notes if provided
+        if notes:
+            arrest_note = f"Arrest notes by officer: {notes}"
+            instance.notes = f"{instance.notes}\n{arrest_note}" if instance.notes else arrest_note
+            # Use update_fields to avoid overwriting arrest_date set by transition_to
+            instance.save(update_fields=['notes', 'updated_at'])
+
+        return instance
