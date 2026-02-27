@@ -4,7 +4,10 @@ from .serializer import UserSerializer, LoginSerializer
 from rest_framework.generics import CreateAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
 from drf_spectacular.utils import extend_schema
 
@@ -39,4 +42,41 @@ class LoginView(APIView):
             "access": str(refresh.access_token),
             "user": UserSerializer(user).data,
         })
+
+
+class RefreshTokenView(APIView):
+    permission_classes = []
+
+    @extend_schema(
+        request={"application/json": {"type": "object", "properties": {"refresh": {"type": "string"}}}},
+        responses={200: {"type": "object", "properties": {"access": {"type": "string"}}}},
+    )
+    def post(self, request):
+        refresh_token = request.data.get("refresh")
+        if not refresh_token:
+            return Response(
+                {"detail": "Refresh token is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            refresh = RefreshToken(refresh_token)
+            access_token = refresh.access_token
+            return Response({"access": str(access_token)})
+        except TokenError:
+            return Response(
+                {"detail": "Invalid or expired refresh token."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        responses={200: UserSerializer},
+    )
+    def get(self, request):
+        serializer = UserSerializer(request.user)
+        return Response(serializer.data)
 

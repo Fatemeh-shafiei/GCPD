@@ -19,8 +19,9 @@ export interface User {
 
 interface AuthState {
   accessToken: string | null;
+  refreshToken: string | null;
   user: User | null;
-  setAuth: (accessToken: string, user: User) => void;
+  setAuth: (accessToken: string, refreshToken: string, user: User) => void;
   logout: () => void;
   isAuthenticated: () => boolean;
 }
@@ -29,14 +30,15 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       accessToken: null,
+      refreshToken: null,
       user: null,
 
-      setAuth: (accessToken: string, user: User) => {
-        set({ accessToken, user });
+      setAuth: (accessToken: string, refreshToken: string, user: User) => {
+        set({ accessToken, refreshToken, user });
       },
 
       logout: () => {
-        set({ accessToken: null, user: null });
+        set({ accessToken: null, refreshToken: null, user: null });
       },
 
       isAuthenticated: () => {
@@ -48,6 +50,7 @@ export const useAuthStore = create<AuthState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
         user: state.user,
       }),
     },
@@ -58,6 +61,7 @@ export const useAuth = () => {
   const store = useAuthStore();
   return {
     accessToken: store.accessToken,
+    refreshToken: store.refreshToken,
     user: store.user,
     isAuthenticated: store.isAuthenticated(),
     setAuth: store.setAuth,
@@ -67,4 +71,8 @@ export const useAuth = () => {
 
 export const getAuthToken = () => {
   return useAuthStore.getState().accessToken;
+};
+
+export const getRefreshToken = () => {
+  return useAuthStore.getState().refreshToken;
 };
