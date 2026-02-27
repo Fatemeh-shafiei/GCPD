@@ -5,6 +5,7 @@ from rest_framework import status, permissions
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from .models import Complaint
 from .serializers import (
     ComplaintSerializer,
@@ -17,6 +18,65 @@ from apps.accounts.permissions import HasPerm
 User = get_user_model()
 
 
+@extend_schema(
+    tags=["complaints"],
+    summary="List or Create Complaints",
+    description="""
+    **GET**: List complaints where authenticated user is submitter or a complainant.
+    
+    **POST**: Create a new complaint. Submitter is set from authenticated user.
+    A random cadet and officer are assigned automatically on creation.
+    
+    **Complaint Process:**
+    1. User submits complaint
+    2. Cadet reviews (approve → officer, return → user)
+    3. Officer reviews (approve → case created, return → cadet)
+    4. If returned 3 times, complaint is discarded
+    """,
+    request=ComplaintSerializer,
+    responses={
+        200: ComplaintSerializer(many=True),
+        201: ComplaintSerializer,
+        400: {"type": "object", "properties": {"errors": {"type": "object"}}},
+        401: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Create Complaint Request",
+            request_only=True,
+            value={
+                "text": "My neighbor stole my bicycle on February 20th at 10 PM.",
+                "location": "Tehran, District 5, Street X, Alley Y",
+                "occurred_at": "2025-02-20T22:00:00Z",
+                "complainant_national_ids": ["1234567890", "0987654321"]
+            }
+        ),
+        OpenApiExample(
+            "Create Complaint Response",
+            response_only=True,
+            value={
+                "id": 1,
+                "submitter": "user123",
+                "text": "My neighbor stole my bicycle...",
+                "location": "Tehran, District 5...",
+                "status": "pending",
+                "status_display": "pending_review",
+                "rejection_count": 0,
+                "rejection_notes": "",
+                "created_at": "2025-02-27T10:00:00Z"
+            }
+        ),
+        OpenApiExample(
+            "Error - Invalid National ID",
+            response_only=True,
+            value={
+                "errors": {
+                    "complainant_national_ids": ["Unknown national IDs: ['1234567890']"]
+                }
+            }
+        ),
+    ],
+)
 class ComplaintCreateListView(CreateAPIView, ListAPIView):
     """
     List complaints or create a new complaint.
@@ -47,6 +107,27 @@ class ComplaintDetailView(RetrieveUpdateAPIView):
     serializer_class = ComplaintSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(
+        tags=["complaints"],
+        summary="Get Complaint Details",
+        description="Retrieve details of a specific complaint by ID.",
+        parameters=[
+            OpenApiParameter(
+                name='pk',
+                type=int,
+                location=OpenApiParameter.PATH,
+                description="Complaint ID",
+                required=True,
+            )
+        ],
+        responses={
+            200: ComplaintSerializer,
+            404: {"type": "object", "properties": {"detail": {"type": "string"}}},
+        },
+    )
+    def get(self, request, *args, **kwargs):
+        return self.retrieve(request, *args, **kwargs)
+
     def get_object(self):
         queryset = self.get_queryset()
         obj = get_object_or_404(queryset, pk=self.kwargs["pk"])
@@ -54,6 +135,15 @@ class ComplaintDetailView(RetrieveUpdateAPIView):
         return obj
 
 
+@extend_schema(
+    tags=["complaints"],
+    summary="List Assigned Complaints",
+    description="List complaints assigned to the authenticated user (cadet or officer).",
+    responses={
+        200: ComplaintSerializer(many=True),
+        401: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+)
 class AssignedComplaintListView(ListAPIView):
     """
     List complaints assigned to the authenticated user (cadet or officer).
@@ -85,6 +175,77 @@ class AssignedComplaintDetailView(RetrieveAPIView):
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         )
 
+@extend_schema(
+    tags=["complaints"],
+    summary="Cadet Review Complaint",
+    description="""
+    Cadet review endpoint for complaints.
+    
+    **Cadet can either:**
+    - **Approve**: Forward to officer (status → under_officer_review)
+    - **Return**: Send back to complainant with note (status → returned_to_complainant)
+    
+    If rejection_count reaches 3, complaint is auto-discarded.
+    
+    **Status Transitions:**
+    - pending → under_cadet_review (automatic)
+    - under_cadet_review → under_officer_review (approve)
+    - under_cadet_review → returned_to_complainant (return)
+    - returned_to_complainant → under_cadet_review (resubmit)
+    - returned_to_complainant → discarded (after 3 returns)
+    """,
+    request=ComplaintCadetReviewSerializer,
+    responses={
+        200: {"type": "object", "properties": {
+            "message": {"type": "string"},
+            "status": {"type": "string"},
+            "rejection_count": {"type": "integer"}
+        }},
+        400: {"type": "object", "properties": {"error": {"type": "string"}}},
+        403: {"type": "object", "properties": {"error": {"type": "string"}}},
+        404: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Approve Complaint",
+            request_only=True,
+            value={"action": "approve"}
+        ),
+        OpenApiExample(
+            "Return Complaint",
+            request_only=True,
+            value={
+                "action": "return",
+                "rejection_note": "Please provide more details about the incident location."
+            }
+        ),
+        OpenApiExample(
+            "Approval Response",
+            response_only=True,
+            value={
+                "message": "Complaint approved and forwarded to officer.",
+                "status": "under_officer_review"
+            }
+        ),
+        OpenApiExample(
+            "Return Response",
+            response_only=True,
+            value={
+                "message": "Complaint returned to complainant.",
+                "status": "returned_to_complainant",
+                "rejection_count": 1
+            }
+        ),
+        OpenApiExample(
+            "Discarded Response",
+            response_only=True,
+            value={
+                "message": "Complaint discarded after maximum rejections.",
+                "rejection_count": 3
+            }
+        ),
+    ],
+)
 class ComplaintCadetReviewView(APIView):
     """
     Cadet review endpoint.
@@ -177,6 +338,52 @@ class ComplaintCadetReviewView(APIView):
         )
 
 
+@extend_schema(
+    tags=["complaints"],
+    summary="Officer Review Complaint",
+    description="""
+    Officer review endpoint for complaints.
+    
+    **Officer can either:**
+    - **Approve**: Convert to case (status → case_created)
+    - **Return**: Send back to cadet with note (status → under_cadet_review)
+    
+    Note: Officer returns to cadet, not directly to complainant.
+    """,
+    request=ComplaintOfficerReviewSerializer,
+    responses={
+        200: {"type": "object", "properties": {
+            "message": {"type": "string"},
+            "status": {"type": "string"},
+            "rejection_count": {"type": "integer"}
+        }},
+        400: {"type": "object", "properties": {"error": {"type": "string"}}},
+        403: {"type": "object", "properties": {"error": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Approve Complaint",
+            request_only=True,
+            value={"action": "approve"}
+        ),
+        OpenApiExample(
+            "Return to Cadet",
+            request_only=True,
+            value={
+                "action": "return",
+                "rejection_note": "Need more evidence before proceeding."
+            }
+        ),
+        OpenApiExample(
+            "Approval Response",
+            response_only=True,
+            value={
+                "message": "Complaint approved and converted to case.",
+                "status": "case_created"
+            }
+        ),
+    ],
+)
 class ComplaintOfficerReviewView(APIView):
     """
     Officer review endpoint.
@@ -251,6 +458,46 @@ class ComplaintOfficerReviewView(APIView):
         )
 
 
+@extend_schema(
+    tags=["complaints"],
+    summary="Resubmit Complaint",
+    description="""
+    Complainant resubmit endpoint after complaint is returned.
+    
+    **GET**: Retrieve complaint with rejection notes for editing.
+    
+    **POST**: Submit the edited complaint (transitions back to under_cadet_review).
+    
+    Only the original submitter or complainants can resubmit.
+    """,
+    request=ComplaintResubmissionSerializer,
+    responses={
+        200: ComplaintSerializer,
+        400: {"type": "object", "properties": {"error": {"type": "string"}}},
+        403: {"type": "object", "properties": {"error": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Resubmit Request",
+            request_only=True,
+            value={
+                "text": "Updated complaint text with more details...",
+                "location": "Updated location",
+                "occurred_at": "2025-02-20T22:00:00Z"
+            }
+        ),
+        OpenApiExample(
+            "Resubmit Response",
+            response_only=True,
+            value={
+                "id": 1,
+                "status": "under_cadet_review",
+                "status_display": "under_review",
+                "rejection_count": 1
+            }
+        ),
+    ],
+)
 class ComplaintResubmissionView(APIView):
     """
     Complainant resubmit endpoint.
