@@ -23,7 +23,7 @@ import {
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
-import { canReviewEvidence, isCoroner, isDetective } from "../types/roles";
+import { canReviewEvidence, isCoroner } from "../types/roles";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -34,6 +34,11 @@ const menuItems = [
     key: "/dashboard",
     icon: <DashboardOutlined />,
     label: "Dashboard",
+  },
+  {
+    key: "/dashboard/cases",
+    icon: <OrderedListOutlined />,
+    label: "Cases",
   },
   {
     key: "/dashboard/complaints/file",
@@ -69,14 +74,6 @@ const getRoleBasedMenuItems = (userRole: any) => {
       key: "/dashboard/coroner/evidence",
       icon: <ExperimentOutlined />,
       label: "Biological Evidence Review",
-    });
-  }
-
-  if (isDetective(userRole)) {
-    items.push({
-      key: "/dashboard/boards",
-      icon: <DashboardOutlined />,
-      label: "Detective Boards",
     });
   }
 
