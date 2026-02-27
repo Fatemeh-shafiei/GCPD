@@ -17,7 +17,7 @@ from rest_framework import status
 from django.core.management import call_command
 
 from apps.complaints.models import Complaint
-from apps.cases.models import ComplaintCase, Suspect, BaseCase
+from apps.cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
 from apps.accounts.models import Role
 
 User = get_user_model()
@@ -582,7 +582,6 @@ class SuspectArrestTest(TestCase):
         police_officer_role = Role.objects.get(name='Police Officer')
         patrol_officer_role = Role.objects.get(name='Patrol Officer')
         detective_role = Role.objects.get(name='Detective')
-        sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
 
         # Police officer
@@ -635,32 +634,18 @@ class SuspectArrestTest(TestCase):
             main_role=citizen_role
         )
 
-        # Create submitter
-        submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
-            password='test123',
-            phone='09666666666',
-            national_id='6666666666',
-            main_role=citizen_role
-        )
-
-        # Create complaint
-        complaint = Complaint.objects.create(
-            submitter=submitter,
-            text='Test complaint',
+        # Create crime scene case
+        self.case = CrimeSceneCase.objects.create(
+            title='Test Crime Scene Case',
+            description='Test case for arrest',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            reporting_officer=self.police_officer,
+            detective=self.detective,
+            police_officer=self.police_officer,
+            patrol_officer=self.patrol_officer,
+            status=CrimeSceneCase.Status.INVESTIGATION_BY_DETECTIVE
         )
-
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
-        self.case.detective = self.detective
-        self.case.police_officer = self.police_officer
-        self.case.patrol_officer = self.patrol_officer
-        self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
-        self.case.save()
 
         # Create suspect in WANTED status
         self.suspect_wanted = Suspect.objects.create(
@@ -716,7 +701,8 @@ class SuspectArrestTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.suspect_wanted.refresh_from_db()
-        self.assertEqual(self.suspect_wanted.status, Suspect.Status.ARRESTED)
+        # After arrest, suspect moves to PENDING_INTERROGATION via signal
+        self.assertEqual(self.suspect_wanted.status, Suspect.Status.PENDING_INTERROGATION)
         self.assertIsNotNone(self.suspect_wanted.arrest_date)
 
     def test_patrol_officer_can_arrest_intense_wanted_suspect(self):
@@ -735,7 +721,8 @@ class SuspectArrestTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.suspect_intense.refresh_from_db()
-        self.assertEqual(self.suspect_intense.status, Suspect.Status.ARRESTED)
+        # After arrest, suspect moves to PENDING_INTERROGATION via signal
+        self.assertEqual(self.suspect_intense.status, Suspect.Status.PENDING_INTERROGATION)
 
     def test_police_officer_can_arrest_without_notes(self):
         """Test police officer can arrest without providing notes"""
@@ -751,7 +738,8 @@ class SuspectArrestTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.suspect_wanted.refresh_from_db()
-        self.assertEqual(self.suspect_wanted.status, Suspect.Status.ARRESTED)
+        # After arrest, suspect moves to PENDING_INTERROGATION via signal
+        self.assertEqual(self.suspect_wanted.status, Suspect.Status.PENDING_INTERROGATION)
 
     def test_cannot_arrest_suspect_in_wrong_status(self):
         """Test cannot arrest suspect not in WANTED or INTENSE_WANTED status"""
