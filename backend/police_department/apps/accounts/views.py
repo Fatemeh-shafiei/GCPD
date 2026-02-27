@@ -1,6 +1,7 @@
 from django.shortcuts import render
 from .models import Role, User
 from .serializer import UserSerializer, LoginSerializer
+from apps.cases.models import BaseCase
 from rest_framework.generics import CreateAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -80,3 +81,40 @@ class ProfileView(APIView):
         serializer = UserSerializer(request.user)
         return Response(serializer.data)
 
+
+class ActiveUsersCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
+    )
+    def get(self, request):
+        return Response({"count": User.objects.filter(is_active=True).count()})
+
+
+class ActiveOfficersCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
+    )
+    def get(self, request):
+        return Response(
+            {
+                "count": User.objects.filter(
+                    is_active=True,
+                    main_role__name__icontains="officer",
+                ).count()
+            }
+        )
+
+
+class SolvedCasesCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        responses={200: {"type": "object", "properties": {"count": {"type": "integer"}, "state": {"type": "string"}}}},
+    )
+    def get(self, request):
+        solved_count = BaseCase.objects.filter(status=BaseCase.Status.CLOSED).count()
+        return Response({"count": solved_count, "state": BaseCase.Status.CLOSED})
