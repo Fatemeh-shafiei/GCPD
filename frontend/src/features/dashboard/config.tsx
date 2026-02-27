@@ -3,6 +3,7 @@ import {
   isCadet,
   isCoroner,
   isDetective,
+  isJudge,
   isReviewingOfficer,
 } from "../../types/roles";
 import type { DashboardModuleDefinition } from "./types";
@@ -17,6 +18,7 @@ import {
   IntensePursuitModule,
   RoleManagementModule,
   InterrogationModule,
+  JudgeTrialsModule,
 } from "./modules";
 import {
   CheckCircleOutlined,
@@ -99,6 +101,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     icon: <CheckCircleOutlined />,
     isVisible: (user: User) => canAccessInterrogations(user.main_role),
     render: ({ user }) => <InterrogationModule user={user} />,
+  },
+  {
+    id: "judge-trials",
+    title: "Judge Trial Center",
+    description:
+      "Assigned trials, dossier access, verdict submission, and trial status tracking.",
+    icon: <CheckCircleOutlined />,
+    isVisible: (user: User) => isJudge(user.main_role),
+    render: ({ user }) => <JudgeTrialsModule user={user} />,
   },
   {
     id: "role-management",

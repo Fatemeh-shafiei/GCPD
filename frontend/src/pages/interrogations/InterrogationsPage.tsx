@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   Alert,
   Button,
   Card,
+  Descriptions,
   Empty,
   Form,
   Grid,
@@ -21,9 +23,11 @@ import { CheckCircleOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useAuth } from "../../store/authStore";
 import {
+  getCaseDetail,
   getInterrogations,
   submitInterrogationApproval,
   submitInterrogationScore,
+  type CaseDetail,
   type InterrogationRecord,
 } from "../../lib/api";
 import {
@@ -33,6 +37,7 @@ import {
   isDetective,
   isSergeant,
 } from "../../types/roles";
+import { getCaseStatusColor, getCaseStatusLabel } from "../../types/cases";
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -55,6 +60,7 @@ const INTERROGATION_STATUS_COLORS: Record<InterrogationRecord["status"], string>
 };
 
 export default function InterrogationsPage() {
+  const navigate = useNavigate();
   const screens = useBreakpoint();
   const { user } = useAuth();
 
@@ -62,6 +68,11 @@ export default function InterrogationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState<InterrogationRecord | null>(null);
+  const [selectedCase, setSelectedCase] = useState<CaseDetail | null>(null);
+  const [selectedCaseLoading, setSelectedCaseLoading] = useState(false);
+  const [selectedCaseError, setSelectedCaseError] = useState<string | null>(null);
+  const [caseCache, setCaseCache] = useState<Record<number, CaseDetail>>({});
 
   const [scoreModalOpen, setScoreModalOpen] = useState(false);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
@@ -75,12 +86,56 @@ export default function InterrogationsPage() {
   const canApproveAsCaptain = isCaptain(role);
   const canApproveAsChief = isChief(role);
 
+  const getUserName = (value: any): string => {
+    if (!value) return "-";
+    const first = value.first_name?.trim();
+    const last = value.last_name?.trim();
+    const full = [first, last].filter(Boolean).join(" ").trim();
+    return full || value.username || "-";
+  };
+
+  const loadCaseForRecord = async (record: InterrogationRecord) => {
+    setSelectedRecord(record);
+    setSelectedCaseError(null);
+
+    const cached = caseCache[record.case];
+    if (cached) {
+      setSelectedCase(cached);
+      return;
+    }
+
+    setSelectedCaseLoading(true);
+    try {
+      const detail = await getCaseDetail(record.case);
+      setSelectedCase(detail);
+      setCaseCache((prev) => ({
+        ...prev,
+        [record.case]: detail,
+      }));
+    } catch (err: any) {
+      setSelectedCase(null);
+      setSelectedCaseError(err?.message ?? "Failed to load selected case context.");
+    } finally {
+      setSelectedCaseLoading(false);
+    }
+  };
+
   const loadInterrogations = async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await getInterrogations();
       setRows(data);
+      if (data.length === 0) {
+        setSelectedRecord(null);
+        setSelectedCase(null);
+        setSelectedCaseError(null);
+        return;
+      }
+      const keepCurrent = selectedRecord
+        ? data.find((row) => row.id === selectedRecord.id)
+        : null;
+      void loadCaseForRecord(keepCurrent ?? data[0]);
     } catch (err: any) {
       setError(err?.message ?? "Failed to load interrogations");
     } finally {
@@ -298,6 +353,80 @@ export default function InterrogationsPage() {
           </Button>
         </Space>
 
+        {selectedRecord && (
+          <Card
+            size="small"
+            title={
+              <Space wrap>
+                <Text strong>{`Selected Interrogation #${selectedRecord.id}`}</Text>
+                <Tag color={INTERROGATION_STATUS_COLORS[selectedRecord.status]}>
+                  {INTERROGATION_STATUS_LABELS[selectedRecord.status]}
+                </Tag>
+                <Tag color="blue">{`Case #${selectedRecord.case}`}</Tag>
+              </Space>
+            }
+            extra={
+              <Button
+                size="small"
+                onClick={() => navigate(`/dashboard/cases/${selectedRecord.case}`)}
+              >
+                Open Case
+              </Button>
+            }
+            style={{ marginBottom: 16 }}
+          >
+            {selectedCaseLoading ? (
+              <Text type="secondary">Loading case details...</Text>
+            ) : selectedCaseError ? (
+              <Alert type="warning" showIcon message={selectedCaseError} />
+            ) : selectedCase ? (
+              <Descriptions
+                size="small"
+                bordered
+                column={screens.md ? 2 : 1}
+                labelStyle={{ width: screens.md ? 180 : undefined }}
+              >
+                <Descriptions.Item label="Case Title">
+                  {selectedCase.title || selectedRecord.case_title || `Case #${selectedRecord.case}`}
+                </Descriptions.Item>
+                <Descriptions.Item label="Case Status">
+                  <Tag color={getCaseStatusColor(selectedCase.status || "")}>
+                    {getCaseStatusLabel(selectedCase.status || "-")}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Interrogation Date">
+                  {dayjs(selectedRecord.date_time).format("YYYY-MM-DD HH:mm")}
+                </Descriptions.Item>
+                <Descriptions.Item label="Session Location">
+                  {selectedRecord.location || "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label="Suspect">
+                  {selectedRecord.suspect_username || "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label="Detective / Sergeant Score">
+                  {selectedRecord.detective_score ?? "-"} / {selectedRecord.sergeant_score ?? "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label="Detective">
+                  {selectedCase.detective_name || getUserName(selectedCase.detective)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Sergeant">
+                  {selectedCase.sergeant_name || getUserName(selectedCase.sergeant)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Captain">
+                  {selectedCase.captain_name || getUserName(selectedCase.captain)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Police / Patrol Officer">
+                  {`${getUserName(selectedCase.police_officer)} / ${getUserName(
+                    selectedCase.patrol_officer,
+                  )}`}
+                </Descriptions.Item>
+              </Descriptions>
+            ) : (
+              <Text type="secondary">Select an interrogation to load case details.</Text>
+            )}
+          </Card>
+        )}
+
         {rows.length === 0 && !loading ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -311,6 +440,15 @@ export default function InterrogationsPage() {
             dataSource={rows}
             size={screens.md ? "middle" : "small"}
             scroll={{ x: 980 }}
+            rowClassName={(record) =>
+              selectedRecord?.id === record.id ? "interrogation-row-selected" : ""
+            }
+            onRow={(record) => ({
+              onClick: () => {
+                void loadCaseForRecord(record);
+              },
+              style: { cursor: "pointer" },
+            })}
             pagination={{
               pageSize: 10,
               showSizeChanger: !!screens.md,

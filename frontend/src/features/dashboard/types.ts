@@ -11,6 +11,7 @@ export type DashboardModuleId =
   | "my-complainant-cases"
   | "intense-pursuit"
   | "interrogations"
+  | "judge-trials"
   | "rewards"
   | "role-management";
 

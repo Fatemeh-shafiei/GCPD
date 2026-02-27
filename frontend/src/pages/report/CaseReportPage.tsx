@@ -206,9 +206,6 @@ export default function CaseReportPage() {
                         trial.judge.username
                       : "Not assigned"}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Courtroom">
-                    {trial.courtroom || "-"}
-                  </Descriptions.Item>
                   <Descriptions.Item label="Trial Status">
                     <Tag color="purple" style={{ textTransform: "capitalize" }}>
                       {trial.status.replace(/_/g, " ")}
