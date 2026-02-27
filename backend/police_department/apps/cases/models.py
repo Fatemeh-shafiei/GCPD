@@ -552,10 +552,12 @@ class Suspect(models.Model):
             self.arrest_date = timezone.now()
             # Update case status to INTERROGATION_STARTED on first arrest
             if self.case and self.case.status != BaseCase.Status.INTERROGATION_STARTED:
-                self.case.status = BaseCase.Status.INTERROGATION_STARTED
-                self.case.save(update_fields=['status', 'updated_at'])
+                BaseCase.objects.filter(pk=self.case.pk).update(
+                    status=BaseCase.Status.INTERROGATION_STARTED,
+                    updated_at=timezone.now()
+                )
 
-        self.save(update_fields=['status', 'updated_at'])
+        self.save(update_fields=['status', 'arrest_date', 'updated_at'])
 
 
         return self

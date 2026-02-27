@@ -233,7 +233,7 @@ class SuspectWantedSerializer(serializers.ModelSerializer):
         return data
 
 
-class SuspectArrestSerializer(serializers.ModelSerializer):
+class SuspectArrestSerializer(serializers.Serializer):
     """
     Serializer for arresting a suspect by police/patrol officer.
     Used in: POST /api/suspects/{id}/arrest/
@@ -243,10 +243,6 @@ class SuspectArrestSerializer(serializers.ModelSerializer):
         allow_blank=True,
         help_text="Optional notes about the arrest"
     )
-
-    class Meta:
-        model = Suspect
-        fields = ['notes']
 
     def validate(self, data):
         """Validate that suspect can be arrested"""
@@ -263,18 +259,18 @@ class SuspectArrestSerializer(serializers.ModelSerializer):
 
         return data
 
-    def save(self, **kwargs):
+    def update(self, instance, validated_data):
         """Transition suspect to ARRESTED status"""
-        suspect = self.instance
-        notes = self.validated_data.get('notes', '')
+        notes = validated_data.get('notes', '')
 
-        # Transition to ARRESTED (this will also update case status)
-        suspect.transition_to(Suspect.Status.ARRESTED)
+        # Transition to ARRESTED (this will also update case status and set arrest_date)
+        instance.transition_to(Suspect.Status.ARRESTED)
 
         # Add arrest notes if provided
         if notes:
             arrest_note = f"Arrest notes by officer: {notes}"
-            suspect.notes = f"{suspect.notes}\n{arrest_note}" if suspect.notes else arrest_note
-            suspect.save(update_fields=['notes', 'updated_at'])
+            instance.notes = f"{instance.notes}\n{arrest_note}" if instance.notes else arrest_note
+            # Use update_fields to avoid overwriting arrest_date set by transition_to
+            instance.save(update_fields=['notes', 'updated_at'])
 
-        return suspect
+        return instance
