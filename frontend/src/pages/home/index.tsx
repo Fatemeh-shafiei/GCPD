@@ -25,7 +25,7 @@ import {
   Typography,
 } from "antd";
 import {
-  getActiveOfficersCount,
+  getActiveStaffCount,
   getActiveUsersCount,
   getSolvedCasesCount,
   type SolvedCasesCount,
@@ -92,20 +92,20 @@ export default function HomePage() {
         setLoadingStatistics(true);
         setStatisticsError(null);
 
-        const [activeUsers, activeOfficers, solvedCases]: [
+        const [activeUsers, activeStaff, solvedCases]: [
           number,
           number,
           SolvedCasesCount,
         ] = await Promise.all([
           getActiveUsersCount(),
-          getActiveOfficersCount(),
+          getActiveStaffCount(),
           getSolvedCasesCount(),
         ]);
 
         if (!isMounted) return;
 
         setSolvedCases(solvedCases.count);
-        setActiveOfficers(activeOfficers);
+        setActiveOfficers(activeStaff);
         setActiveUsers(activeUsers);
       } catch (error) {
         if (!isMounted) return;
@@ -190,7 +190,7 @@ export default function HomePage() {
                   </div>
                 ) : (
                   <Statistic
-                    title="Active Officers"
+                    title="Active Staff"
                     value={activeOfficers}
                     prefix={<TeamOutlined className="text-info" />}
                     classNames={{ content: "text-info" }}

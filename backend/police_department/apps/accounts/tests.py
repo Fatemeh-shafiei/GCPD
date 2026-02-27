@@ -358,62 +358,88 @@ class DashboardStatsTests(TestCase):
         case.save(update_fields=["status", "updated_at"])
         return case
 
-    def test_stats_active_users_requires_auth(self):
+    def test_stats_active_users_is_public(self):
         self.client.force_authenticate(user=None)
         response = self.client.get(reverse("stats-active-users"))
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_stats_active_users_count(self):
         User.objects.create_user(
-            username="active_user_2",
-            email="active_user_2@example.com",
+            username="active_citizen_2",
+            email="active_citizen_2@example.com",
             password="SecurePass123!",
             phone="09125550116",
             national_id="9000000006",
             main_role=self.citizen_role,
         )
-        inactive_user = User.objects.create_user(
-            username="inactive_user",
-            email="inactive_user@example.com",
+        inactive_citizen = User.objects.create_user(
+            username="inactive_citizen",
+            email="inactive_citizen@example.com",
             password="SecurePass123!",
             phone="09125550117",
             national_id="9000000007",
             main_role=self.citizen_role,
         )
-        inactive_user.is_active = False
-        inactive_user.save(update_fields=["is_active"])
+        inactive_citizen.is_active = False
+        inactive_citizen.save(update_fields=["is_active"])
 
-        response = self.client.get(reverse("stats-active-users"))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        expected = User.objects.filter(is_active=True).count()
-        self.assertEqual(response.data["count"], expected)
-
-    def test_stats_active_officers_count(self):
+        # Non-citizen staff user that should NOT be counted as active user
         User.objects.create_user(
-            username="officer_1",
-            email="officer_1@example.com",
+            username="staff_officer",
+            email="staff_officer@example.com",
             password="SecurePass123!",
             phone="09125550118",
             national_id="9000000008",
             main_role=self.police_officer_role,
         )
-        patrol = User.objects.create_user(
-            username="officer_2",
-            email="officer_2@example.com",
-            password="SecurePass123!",
-            phone="09125550119",
-            national_id="9000000009",
-            main_role=self.patrol_officer_role,
-        )
-        patrol.is_active = False
-        patrol.save(update_fields=["is_active"])
 
-        response = self.client.get(reverse("stats-active-officers"))
+        response = self.client.get(reverse("stats-active-users"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         expected = User.objects.filter(
             is_active=True,
-            main_role__name__icontains="officer",
+            main_role=self.citizen_role,
         ).count()
+        self.assertEqual(response.data["count"], expected)
+
+    def test_stats_active_staff_count(self):
+        # Active staff with non-citizen role
+        User.objects.create_user(
+            username="staff_officer_1",
+            email="staff_officer_1@example.com",
+            password="SecurePass123!",
+            phone="09125550119",
+            national_id="9000000009",
+            main_role=self.police_officer_role,
+        )
+        # Inactive staff should not be counted
+        inactive_staff = User.objects.create_user(
+            username="inactive_staff",
+            email="inactive_staff@example.com",
+            password="SecurePass123!",
+            phone="09125550120",
+            national_id="9000000010",
+            main_role=self.police_officer_role,
+        )
+        inactive_staff.is_active = False
+        inactive_staff.save(update_fields=["is_active"])
+
+        # Active citizen should not be counted as staff
+        User.objects.create_user(
+            username="extra_citizen",
+            email="extra_citizen@example.com",
+            password="SecurePass123!",
+            phone="09125550121",
+            national_id="9000000011",
+            main_role=self.citizen_role,
+        )
+
+        response = self.client.get(reverse("stats-active-staff"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected = (
+            User.objects.filter(is_active=True)
+            .exclude(main_role=self.citizen_role)
+            .count()
+        )
         self.assertEqual(response.data["count"], expected)
 
     def test_stats_solved_cases_count(self):
