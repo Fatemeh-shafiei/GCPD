@@ -45,7 +45,7 @@ function getTrialProgressPercent(status: string): number {
 export default function TrialsPage() {
   const navigate = useNavigate();
   const screens = useBreakpoint();
-  const tableScrollY = screens.xl ? 560 : screens.md ? 440 : 320;
+  const tableScrollY = screens.xl ? 561 : screens.md ? 440 : 320;
   const tableScrollX = screens.md ? 960 : 820;
   const [state, setState] = useState<TrialsState>({
     loading: true,
