@@ -1,9 +1,28 @@
 from django.utils import timezone
 from django.db.models.signals import pre_save, post_save
 from django.dispatch import receiver
+from django.core.exceptions import ValidationError
 
 from .models import Interrogation
 from apps.cases.models import BaseCase, Suspect
+
+
+def _get_case_suspect_record(interrogation: Interrogation):
+    """Return Suspect(case,user) row tied to the interrogation's suspect user."""
+    if not interrogation.case_id or not interrogation.suspect_id:
+        return None
+    return Suspect.objects.filter(case_id=interrogation.case_id, user_id=interrogation.suspect_id).first()
+
+
+def _transition_suspect_if_needed(suspect_obj: Suspect, new_status: str):
+    """Safely transition suspect state when transition is allowed."""
+    if not suspect_obj or suspect_obj.status == new_status:
+        return
+    try:
+        suspect_obj.transition_to(new_status)
+    except ValidationError:
+        # Keep interrogation workflow resilient if suspect transition is not currently valid.
+        return
 
 
 @receiver(post_save, sender=Interrogation)
@@ -44,6 +63,29 @@ def move_to_approved_after_chief_approval(sender, instance, **kwargs):
         and instance.status == Interrogation.Status.CHIEF_REVIEW
     ):
         sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.APPROVED)
+        suspect_obj = _get_case_suspect_record(instance)
+        _transition_suspect_if_needed(suspect_obj, Suspect.Status.PRE_TRIAL)
+
+
+@receiver(post_save, sender=Interrogation)
+def finalize_as_acquitted_on_captain_or_chief_rejection(sender, instance, **kwargs):
+    """
+    If captain/chief rejects interrogation, finish interrogation and acquit suspect.
+    """
+    captain_reject = (
+        getattr(instance, "_captain_rejection_submitted", False)
+        and instance.status == Interrogation.Status.CAPTAIN_REVIEW
+    )
+    chief_reject = (
+        getattr(instance, "_chief_rejection_submitted", False)
+        and instance.status == Interrogation.Status.CHIEF_REVIEW
+    )
+    if not (captain_reject or chief_reject):
+        return
+
+    sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.COMPLETED)
+    suspect_obj = _get_case_suspect_record(instance)
+    _transition_suspect_if_needed(suspect_obj, Suspect.Status.INTERROGATION_ACQUITTED)
 
 
 @receiver(post_save, sender=Interrogation)
@@ -112,3 +154,14 @@ def create_interrogation_when_suspect_arrested(sender, instance, **kwargs):
         notes=f"Auto-created after suspect arrest for case #{instance.case_id}.",
         status=Interrogation.Status.PENDING,
     )
+
+
+@receiver(post_save, sender=Interrogation)
+def move_suspect_to_pending_when_interrogation_begins(sender, instance, created, **kwargs):
+    """
+    When interrogation starts (record created), move suspect to pending_interrogation.
+    """
+    if not created:
+        return
+    suspect_obj = _get_case_suspect_record(instance)
+    _transition_suspect_if_needed(suspect_obj, Suspect.Status.PENDING_INTERROGATION)

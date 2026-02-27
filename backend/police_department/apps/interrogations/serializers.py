@@ -67,15 +67,10 @@ class InterrogationCaptainApprovalSerializer(serializers.Serializer):
     """Serializer for captain/chief approval of an interrogation."""
     approve = serializers.BooleanField(
         required=True,
-        help_text="Set to true to approve the interrogation."
+        help_text="Set true to approve or false to reject/acquit at the current review stage."
     )
     note = serializers.CharField(
         required=False,
         allow_blank=True,
         help_text="Optional approval note recorded for the current approver (captain/chief)."
     )
-
-    def validate_approve(self, value):
-        if value is not True:
-            raise serializers.ValidationError("approve must be true.")
-        return value
