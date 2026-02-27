@@ -309,3 +309,191 @@ class TrialCaseDossierAPITests(TestCase):
         self.client.force_authenticate(self.no_perm_judge)
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class TrialResultDecisionAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.reporting_officer = self._create_user("result_reporter", 111)
+        self.detective = self._create_user("result_detective", 112)
+        self.sergeant = self._create_user("result_sergeant", 113)
+        self.captain = self._create_user("result_captain", 114)
+        self.judge = self._create_user("result_judge", 115)
+        self.other_judge = self._create_user("result_other_judge", 116)
+        self.no_perm_judge = self._create_user("result_no_perm_judge", 117)
+
+        self._assign_trial_decide_permission(self.judge, role_name="Judge")
+        self._assign_trial_decide_permission(self.other_judge, role_name="Judge")
+        self._assign_judge_role_without_decide_perm(self.no_perm_judge, role_name="Judge No Decide")
+
+        self.suspect_user_1 = self._create_user("result_suspect_1", 118)
+        self.suspect_user_2 = self._create_user("result_suspect_2", 119)
+
+        self.case = CrimeSceneCase.objects.create(
+            title="Trial Result Case",
+            description="Judge decision endpoint test",
+            location="District 20",
+            occurred_at=timezone.now(),
+            reporting_officer=self.reporting_officer,
+            detective=self.detective,
+            sergeant=self.sergeant,
+            captain=self.captain,
+            status=CrimeSceneCase.Status.PRE_TRIAL_PREPARATION,
+        )
+        self.suspect_1 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_1,
+            status=Suspect.Status.PRE_TRIAL,
+            crime_level=2,
+        )
+        self.suspect_2 = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user_2,
+            status=Suspect.Status.PRE_TRIAL,
+            crime_level=3,
+        )
+        self.trial = Trial.objects.create(
+            case=self.case,
+            judge=self.judge,
+            status=Trial.Status.SCHEDULED,
+            scheduled_at=timezone.now(),
+        )
+        self.url = f"/api/trials/{self.trial.id}/result/"
+
+    def _create_user(self, username, seed):
+        return User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            password="password123",
+            phone=f"095500000{seed:02d}",
+            national_id=f"{seed:010d}",
+        )
+
+    def _assign_trial_decide_permission(self, user, role_name="Judge"):
+        group, _ = Group.objects.get_or_create(name=role_name)
+        role, _ = Role.objects.get_or_create(name=role_name, defaults={"group": group})
+        if role.group_id != group.id:
+            role.group = group
+            role.save(update_fields=["group"])
+
+        ct = ContentType.objects.get_for_model(Trial)
+        decide_perm, _ = Permission.objects.get_or_create(
+            content_type=ct,
+            codename="decide_trial",
+            defaults={"name": "Can decide trial verdicts"},
+        )
+        group.permissions.add(decide_perm)
+
+        user.main_role = role
+        user.save(update_fields=["main_role", "updated_at"])
+        user.groups.add(group)
+
+    def _assign_judge_role_without_decide_perm(self, user, role_name="Judge No Decide"):
+        group, _ = Group.objects.get_or_create(name=role_name)
+        role, _ = Role.objects.get_or_create(name=role_name, defaults={"group": group})
+        if role.group_id != group.id:
+            role.group = group
+            role.save(update_fields=["group"])
+
+        user.main_role = role
+        user.save(update_fields=["main_role", "updated_at"])
+        user.groups.add(group)
+
+    def test_judge_can_submit_trial_result_and_start_trial_flow(self):
+        self.client.force_authenticate(self.judge)
+
+        response = self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_1.id,
+                "verdict": TrialDecision.Verdict.CONVICTED,
+                "title": "Conviction for suspect 1",
+                "description": "Convicted after trial hearing.",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        self.trial.refresh_from_db()
+        self.case.refresh_from_db()
+        self.suspect_1.refresh_from_db()
+        self.assertEqual(self.trial.status, Trial.Status.IN_PROGRESS)
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.TRIAL_HELD)
+        self.assertEqual(self.suspect_1.status, Suspect.Status.CONVICTED)
+        self.assertEqual(response.data["title"], "Conviction for suspect 1")
+        self.assertEqual(response.data["description"], "Convicted after trial hearing.")
+
+    def test_trial_auto_completes_and_case_closes_after_all_results(self):
+        self.client.force_authenticate(self.judge)
+        self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_1.id,
+                "verdict": TrialDecision.Verdict.CONVICTED,
+                "title": "Conviction for suspect 1",
+                "description": "Suspect 1 convicted.",
+            },
+            format="json",
+        )
+
+        response = self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_2.id,
+                "verdict": TrialDecision.Verdict.ACQUITTED,
+                "title": "Acquittal for suspect 2",
+                "description": "Acquitted due to insufficient evidence.",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.trial.refresh_from_db()
+        self.case.refresh_from_db()
+        self.suspect_2.refresh_from_db()
+        self.assertEqual(self.suspect_2.status, Suspect.Status.TRIAL_ACQUITTED)
+        self.assertEqual(self.trial.status, Trial.Status.COMPLETED)
+        self.assertEqual(self.case.status, CrimeSceneCase.Status.CLOSED)
+
+    def test_non_assigned_judge_cannot_submit_trial_result(self):
+        self.client.force_authenticate(self.other_judge)
+        response = self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_1.id,
+                "verdict": TrialDecision.Verdict.CONVICTED,
+                "title": "Unauthorized decision",
+                "description": "Should be rejected for non-assigned judge.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_judge_without_decide_permission_cannot_submit_trial_result(self):
+        self.client.force_authenticate(self.no_perm_judge)
+        response = self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_1.id,
+                "verdict": TrialDecision.Verdict.CONVICTED,
+                "title": "No permission decision",
+                "description": "Should be rejected without decide permission.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_title_and_description_are_required_for_trial_result(self):
+        self.client.force_authenticate(self.judge)
+        response = self.client.post(
+            self.url,
+            {
+                "suspect_id": self.suspect_1.id,
+                "verdict": TrialDecision.Verdict.CONVICTED,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("title", response.data)
+        self.assertIn("description", response.data)
