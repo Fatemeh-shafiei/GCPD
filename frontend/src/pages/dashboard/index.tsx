@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Row, Col, Typography, Empty } from "antd";
+import { Typography, Empty, Masonry } from "antd";
 import { useAuth } from "../../store/authStore";
 import { DASHBOARD_MODULES } from "../../features/dashboard/config";
 
@@ -35,13 +35,15 @@ export default function DashboardPage() {
       {visibleModules.length === 0 ? (
         <Empty description="No modules are available for your role yet." />
       ) : (
-        <Row gutter={[16, 16]}>
-          {visibleModules.map((module) => (
-            <Col key={module.id} xs={24} md={12} xl={8}>
-              {module.render({ user })}
-            </Col>
-          ))}
-        </Row>
+        <Masonry
+          columns={{ xs: 1, md: 2, xl: 3 }}
+          gutter={[16, 16]}
+          items={visibleModules.map((module) => ({
+            key: module.id,
+            children: module.render({ user }),
+            data: null
+          }))}
+        />
       )}
     </div>
   );
