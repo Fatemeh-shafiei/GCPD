@@ -404,6 +404,29 @@ export async function getMyComplainantCases(): Promise<CaseSummary[]> {
 }
 
 /**
+ * Get full case detail by id (access level decided by backend).
+ */
+export async function getCaseDetail(caseId: number): Promise<any> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/${caseId}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<any>(response);
+}
+
+/**
+ * Get suspects for a specific case.
+ */
+export async function getCaseSuspects(caseId: number): Promise<any[]> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/suspects/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<any[]>(response);
+}
+
+/**
  * Get suspects under intensive pursuit (ranked on the backend).
  */
 export async function getIntenseWantedSuspects(): Promise<SuspectSummary[]> {
@@ -869,3 +892,113 @@ export async function deleteBoardConnection(
     );
   }
 }
+
+// ============================================================================
+// Trials & General Reporting API Functions
+// ============================================================================
+
+export interface TrialSummary {
+  id: number;
+  case_id: number;
+  judge: User | null;
+  courtroom: string | null;
+  scheduled_at: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  summary: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SuspectDossier {
+  id: number;
+  case_id: number;
+  user: User | null;
+  status: string;
+  status_history: any[];
+  arrest_date: string | null;
+  crime_level: number | null;
+  wanted_score: number;
+  reward_amount: number;
+  notes: string | null;
+  photo: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InterrogationFlow {
+  id: number;
+  case_id: number;
+  suspect: number;
+  suspect_data: User | null;
+  date_time: string;
+  location: string;
+  notes: string;
+  status: string;
+  detective_score: number | null;
+  sergeant_score: number | null;
+  captain_note: string | null;
+  chief_note: string | null;
+  review_outcome: "approved" | "rejected" | "pending";
+}
+
+export interface TrialDecisionFlow {
+  id: number;
+  trial_id: number;
+  suspect: SuspectDossier;
+  verdict: string;
+  title: string;
+  description: string;
+  decided_by: User | null;
+  decided_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TrialFlowsSummary {
+  case_status_history: any[];
+  suspect_status_histories: {
+    suspect_id: number;
+    suspect_user_id: number | null;
+    suspect_username: string | null;
+    history: any[];
+  }[];
+  interrogation_reviews: InterrogationFlow[];
+  trial_decisions: TrialDecisionFlow[];
+}
+
+export interface TrialCaseDossier {
+  trial: TrialSummary;
+  case: any;
+  suspects: SuspectDossier[];
+  evidence: Evidence[];
+  interrogations: InterrogationFlow[];
+  flows: TrialFlowsSummary;
+}
+
+/**
+ * Get trials assigned to the current judge.
+ */
+export async function getMyTrials(): Promise<TrialSummary[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/trials/my/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<TrialSummary[]>(response);
+}
+
+/**
+ * Get full aggregated dossier for a trial case (judge-facing).
+ */
+export async function getTrialCaseDossier(
+  caseId: number,
+): Promise<TrialCaseDossier> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/trials/cases/${caseId}/dossier/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<TrialCaseDossier>(response);
+}
+
