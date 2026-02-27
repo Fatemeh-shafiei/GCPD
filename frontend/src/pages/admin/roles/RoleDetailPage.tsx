@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, Link } from "react-router";
+import { Card, Descriptions, Tag, Space, Typography, Button, Skeleton, message } from "antd";
+import { getRole, type Role } from "../../../lib/api";
+import { useAuth } from "../../../store/authStore";
+
+const { Title } = Typography;
+
+export default function RoleDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState<Role | null>(null);
+
+  useEffect(() => {
+    if (!user?.is_staff) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+  }, [user, navigate]);
+
+  useEffect(() => {
+    if (!id) return;
+    let isMounted = true;
+
+    const load = async () => {
+      try {
+        const data = await getRole(Number(id));
+        if (!isMounted) return;
+        setRole(data);
+      } catch (err: any) {
+        if (!isMounted) return;
+        message.error(err?.message ?? "Failed to load role.");
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
+
+  if (loading) {
+    return (
+      <Card>
+        <Skeleton active />
+      </Card>
+    );
+  }
+
+  if (!role) {
+    return (
+      <Card>
+        <Title level={4}>Role not found</Title>
+        <Button type="primary">
+          <Link to="/dashboard/admin/roles">Back to Roles</Link>
+        </Button>
+      </Card>
+    );
+  }
+
+  return (
+    <div>
+      <Space
+        style={{ marginBottom: 16, width: "100%", justifyContent: "space-between" }}
+      >
+        <Title level={3} style={{ marginBottom: 0 }}>
+          Role: {role.name}
+        </Title>
+        <Space>
+          <Button
+            onClick={() =>
+              navigate(`/dashboard/admin/roles/${role.id}/edit`)
+            }
+          >
+            Edit
+          </Button>
+          <Button>
+            <Link to="/dashboard/admin/roles">Back to Roles</Link>
+          </Button>
+        </Space>
+      </Space>
+
+      <Card>
+        <Descriptions column={1} bordered size="small">
+          <Descriptions.Item label="Name">{role.name}</Descriptions.Item>
+          <Descriptions.Item label="Description">
+            {role.description || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label="Group">
+            {role.group_name || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label="Active">
+            <Tag color={role.is_active ? "green" : "default"}>
+              {role.is_active ? "Active" : "Inactive"}
+            </Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label="Exclusive">
+            {role.is_exclusive ? (
+              <Tag color="blue">Exclusive</Tag>
+            ) : (
+              <Tag>Shared</Tag>
+            )}
+          </Descriptions.Item>
+          <Descriptions.Item label="Permissions Count">
+            {role.permissions_count}
+          </Descriptions.Item>
+        </Descriptions>
+      </Card>
+    </div>
+  );
+}
+

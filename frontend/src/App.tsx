@@ -28,9 +28,13 @@ import {
 } from "./pages/evidence";
 import { CaseReportPage } from "./pages/report";
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
+import AdminIndexPage from "./pages/admin";
+import RolesListPage from "./pages/admin/roles/RolesListPage";
+import RoleDetailPage from "./pages/admin/roles/RoleDetailPage";
+import RoleFormPage from "./pages/admin/roles/RoleFormPage";
 
 function App() {
-  const { isAuthenticated, setAuth, accessToken, refreshToken, logout } =
+  const { isAuthenticated, setAuth, accessToken, refreshToken, logout, user } =
     useAuth();
 
   useEffect(() => {
@@ -109,6 +113,27 @@ function App() {
                   element={<DetectiveBoardPage />}
                 />
                 <Route path="cases/:caseId" element={<CaseDetailPage />} />
+                {user?.is_staff && (
+                  <>
+                    <Route path="admin" element={<AdminIndexPage />} />
+                    <Route
+                      path="admin/roles"
+                      element={<RolesListPage />}
+                    />
+                    <Route
+                      path="admin/roles/create"
+                      element={<RoleFormPage />}
+                    />
+                    <Route
+                      path="admin/roles/:id"
+                      element={<RoleDetailPage />}
+                    />
+                    <Route
+                      path="admin/roles/:id/edit"
+                      element={<RoleFormPage />}
+                    />
+                  </>
+                )}
               </Route>
             </>
           ) : (
