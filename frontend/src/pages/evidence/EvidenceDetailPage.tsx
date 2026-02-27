@@ -13,7 +13,6 @@ import {
   List,
   Modal,
   Space,
-  Spin,
   Tag,
   Typography,
 } from "antd";
@@ -337,7 +336,10 @@ export default function EvidenceDetailPage() {
   if (loading) {
     return (
       <Card>
-        <Spin tip="Loading evidence details..." size="large" />
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Skeleton active title={{ width: 260 }} paragraph={{ rows: 2 }} />
+          <Skeleton active paragraph={{ rows: 8 }} />
+        </Space>
       </Card>
     );
   }

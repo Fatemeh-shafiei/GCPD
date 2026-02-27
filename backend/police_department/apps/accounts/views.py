@@ -84,17 +84,24 @@ class ProfileView(APIView):
 
 
 class ActiveUsersCountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
     )
     def get(self, request):
-        return Response({"count": User.objects.filter(is_active=True).count()})
+        return Response(
+            {
+                "count": User.objects.filter(
+                    is_active=True,
+                    main_role__name__iexact="Citizen",
+                ).count()
+            }
+        )
 
 
-class ActiveOfficersCountView(APIView):
-    permission_classes = [IsAuthenticated]
+class ActiveStaffCountView(APIView):
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
@@ -110,15 +117,15 @@ class ActiveOfficersCountView(APIView):
             {
                 "count": User.objects.filter(
                     is_active=True,
-                ).filter(
-                    officer_roles_filter
-                ).count()
+                )
+                .exclude(main_role__name__iexact="Citizen")
+                .count()
             }
         )
 
 
 class SolvedCasesCountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}, "state": {"type": "string"}}}},

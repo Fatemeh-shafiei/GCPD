@@ -9,7 +9,6 @@ import {
   Button,
   Timeline,
   Alert,
-  Spin,
   Modal,
   Form,
   Input,
@@ -205,7 +204,10 @@ export default function ComplaintDetailPage() {
   if (loading) {
     return (
       <Card>
-        <Spin size="large" style={{ display: "block", margin: "40px auto" }} />
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Skeleton active title={{ width: 260 }} paragraph={{ rows: 2 }} />
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </Space>
       </Card>
     );
   }

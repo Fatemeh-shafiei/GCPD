@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/cases/', include('apps.cases.urls')), 
     path('api/board/', include('apps.board.urls')),
     path('api/interrogations/', include('apps.interrogations.urls')),
+    path('api/trials/', include('apps.trials.urls')),
     path('api/rewards/', include('apps.rewards.urls')),
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
