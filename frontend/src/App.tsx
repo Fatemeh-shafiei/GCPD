@@ -21,6 +21,7 @@ import {
   EvidenceDetailPage,
   CoronerEvidencePage,
 } from "./pages/evidence";
+import { BoardsPage, DetectiveBoardPage } from "./pages/board";
 
 function App() {
   const { isAuthenticated } = useAuth();
@@ -62,6 +63,11 @@ function App() {
                 <Route
                   path="coroner/evidence"
                   element={<CoronerEvidencePage />}
+                />
+                <Route path="boards" element={<BoardsPage />} />
+                <Route
+                  path="cases/:caseId/board"
+                  element={<DetectiveBoardPage />}
                 />
               </Route>
             </>
