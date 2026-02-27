@@ -231,3 +231,50 @@ class SuspectWantedSerializer(serializers.ModelSerializer):
         # For backward compatibility, also include user field
         data['user'] = data['user_details']
         return data
+
+
+class SuspectArrestSerializer(serializers.ModelSerializer):
+    """
+    Serializer for arresting a suspect by police/patrol officer.
+    Used in: POST /api/suspects/{id}/arrest/
+    """
+    notes = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Optional notes about the arrest"
+    )
+
+    class Meta:
+        model = Suspect
+        fields = ['notes']
+
+    def validate(self, data):
+        """Validate that suspect can be arrested"""
+        suspect = self.instance
+        if not suspect:
+            raise serializers.ValidationError("Suspect not found")
+
+        # Check if suspect is in WANTED or INTENSE_WANTED status
+        if suspect.status not in [Suspect.Status.WANTED, Suspect.Status.INTENSE_WANTED]:
+            raise serializers.ValidationError(
+                f"Can only arrest suspects in WANTED or INTENSE_WANTED status. "
+                f"Current status: {suspect.get_status_display()}"
+            )
+
+        return data
+
+    def save(self, **kwargs):
+        """Transition suspect to ARRESTED status"""
+        suspect = self.instance
+        notes = self.validated_data.get('notes', '')
+
+        # Transition to ARRESTED (this will also update case status)
+        suspect.transition_to(Suspect.Status.ARRESTED)
+
+        # Add arrest notes if provided
+        if notes:
+            arrest_note = f"Arrest notes by officer: {notes}"
+            suspect.notes = f"{suspect.notes}\n{arrest_note}" if suspect.notes else arrest_note
+            suspect.save(update_fields=['notes', 'updated_at'])
+
+        return suspect
