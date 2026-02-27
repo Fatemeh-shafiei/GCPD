@@ -338,6 +338,17 @@ export interface CaseDetail {
   [key: string]: any;
 }
 
+export interface ComplainantRequestSummary {
+  id: number;
+  case_id: number;
+  case_number: string;
+  case_title: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
 interface RawIntenseWantedSuspect {
   id: number;
   user_details?: RawPublicUser;
@@ -468,6 +479,21 @@ export async function getCaseDetail(caseId: number): Promise<CaseDetail> {
 }
 
 /**
+ * Get complainant requests created by the current user.
+ */
+export async function getMyComplainantRequests(): Promise<
+  ComplainantRequestSummary[]
+> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/complainant-requests/my/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<ComplainantRequestSummary[]>(response);
+}
+
+/**
  * Update case status through the unified case update endpoint.
  */
 export async function updateCaseStatus(
@@ -501,6 +527,30 @@ export async function updateCaseVisibility(
     },
   );
   return handleResponse<{ is_public: boolean }>(response);
+}
+
+/**
+ * Update case role assignments through the unified case update endpoint.
+ */
+export async function updateCaseAssignments(
+  caseId: number,
+  payload: Partial<{
+    captain_id: number;
+    detective_id: number;
+    sergeant_id: number;
+    police_officer_id: number;
+    patrol_officer_id: number;
+  }>,
+): Promise<any> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<any>(response);
 }
 
 /**

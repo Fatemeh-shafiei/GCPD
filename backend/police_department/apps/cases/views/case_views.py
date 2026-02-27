@@ -144,6 +144,15 @@ class MyCaseListView(generics.ListAPIView):
         """
         user = self.request.user
 
+        # Command-level users (e.g., chief) can see all cases.
+        if user.main_role and user.main_role.has_perm('cases.view_all_case_details'):
+            return (
+                BaseCase.objects.all()
+                .select_related("detective", "sergeant", "captain")
+                .prefetch_related("complainants", "suspects")
+                .order_by("-created_at")
+            )
+
         base_filter = (
             Q(detective=user)
             | Q(sergeant=user)
@@ -539,4 +548,3 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         is_public = serializer.validated_data.get("is_public")
         case.set_public(is_public, changed_by=request.user)
         return Response({"is_public": case.is_public}, status=status.HTTP_200_OK)
-

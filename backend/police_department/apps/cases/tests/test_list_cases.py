@@ -166,6 +166,62 @@ class MyCaseListViewTest(TestCase):
         self.assertNotIn(self.case.id, case_ids)
 
 
+class MyCaseListChiefViewTest(TestCase):
+    """Test command-level chief access in my cases list."""
+
+    def setUp(self):
+        self.client = APIClient()
+        call_command('bootstrap_roles')
+
+        chief_role = Role.objects.get(name='Chief')
+        citizen_role = Role.objects.get(name='Citizen')
+
+        self.chief = User.objects.create_user(
+            username='chief_user',
+            email='chief@test.com',
+            password='test123',
+            phone='09155555555',
+            national_id='5555555555',
+            main_role=chief_role,
+        )
+
+        submitter = User.objects.create_user(
+            username='submitter_chief_scope',
+            email='submitter_chief_scope@test.com',
+            password='test123',
+            phone='09166666666',
+            national_id='6666666666',
+            main_role=citizen_role,
+        )
+
+        complaint_1 = Complaint.objects.create(
+            submitter=submitter,
+            text='Chief scope complaint 1',
+            location='Tehran',
+            occurred_at=timezone.now(),
+            status=Complaint.Status.CASE_CREATED,
+        )
+        complaint_2 = Complaint.objects.create(
+            submitter=submitter,
+            text='Chief scope complaint 2',
+            location='Karaj',
+            occurred_at=timezone.now(),
+            status=Complaint.Status.CASE_CREATED,
+        )
+
+        self.case_1 = ComplaintCase.create_from_complaint(complaint=complaint_1)
+        self.case_2 = ComplaintCase.create_from_complaint(complaint=complaint_2)
+
+    def test_chief_can_see_all_cases_in_my_endpoint(self):
+        self.client.force_authenticate(user=self.chief)
+        response = self.client.get('/api/cases/my/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        case_ids = [case['id'] for case in response.data]
+        self.assertIn(self.case_1.id, case_ids)
+        self.assertIn(self.case_2.id, case_ids)
+
+
 class MyComplainantCaseListViewTest(TestCase):
     """Test complainant case listing"""
     

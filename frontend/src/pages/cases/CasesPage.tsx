@@ -25,8 +25,10 @@ import dayjs from "dayjs";
 import {
   getMyCases,
   getMyComplainantCases,
+  getMyComplainantRequests,
   getPublicCases,
   type CaseSummary,
+  type ComplainantRequestSummary,
 } from "../../lib/api";
 import { getCaseStatusColor, getCaseStatusLabel } from "../../types/cases";
 
@@ -53,12 +55,39 @@ function formatCaseType(caseType?: string): string {
   return caseType;
 }
 
+function dedupeCasesById(cases: CaseSummary[]): CaseSummary[] {
+  const byId = new Map<number, CaseSummary>();
+  for (const item of cases) {
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+      continue;
+    }
+
+    const existing = byId.get(item.id)!;
+    const existingCreated = dayjs(existing.created_at).valueOf();
+    const nextCreated = dayjs(item.created_at).valueOf();
+    if (nextCreated > existingCreated) {
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    dayjs(b.created_at).valueOf() - dayjs(a.created_at).valueOf(),
+  );
+}
+
 interface CaseTableProps {
   cases: CaseSummary[];
   loading: boolean;
   isMobile: boolean;
   onOpenDetail: (id: number) => void;
   emptyText: string;
+}
+
+interface RequestTableProps {
+  requests: ComplainantRequestSummary[];
+  loading: boolean;
+  isMobile: boolean;
+  onOpenCase: (caseId: number) => void;
 }
 
 function CaseTable({
@@ -182,6 +211,98 @@ function CaseTable({
   );
 }
 
+function RequestTable({
+  requests,
+  loading,
+  isMobile,
+  onOpenCase,
+}: RequestTableProps) {
+  const columns: ColumnsType<ComplainantRequestSummary> = [
+    {
+      title: "Request ID",
+      dataIndex: "id",
+      key: "id",
+      width: 100,
+      render: (id: number) => `#${id}`,
+    },
+    {
+      title: "Case",
+      key: "case",
+      render: (_: unknown, record: ComplainantRequestSummary) => (
+        <div style={{ minWidth: 0 }}>
+          <Text strong title={record.case_title}>
+            {record.case_title}
+          </Text>
+          <br />
+          <Text type="secondary">Case #{record.case_number}</Text>
+        </div>
+      ),
+    },
+    {
+      title: "Status",
+      dataIndex: "status",
+      key: "status",
+      width: 140,
+      render: (status: string) => {
+        const normalized = status.toLowerCase();
+        const color =
+          normalized === "approved"
+            ? "success"
+            : normalized === "rejected"
+              ? "error"
+              : "processing";
+        return <Tag color={color}>{status}</Tag>;
+      },
+    },
+    {
+      title: "Created",
+      dataIndex: "created_at",
+      key: "created_at",
+      width: 170,
+      render: (value: string) => dayjs(value).format("YYYY-MM-DD HH:mm"),
+      responsive: ["md"],
+    },
+    {
+      title: "Reviewed",
+      dataIndex: "reviewed_at",
+      key: "reviewed_at",
+      width: 170,
+      render: (value: string | null) =>
+        value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "-",
+      responsive: ["lg"],
+    },
+    {
+      title: "Actions",
+      key: "actions",
+      width: 120,
+      render: (_: unknown, record: ComplainantRequestSummary) => (
+        <Button type="link" onClick={() => onOpenCase(Number(record.case_id))}>
+          View Case
+        </Button>
+      ),
+    },
+  ];
+
+  if (!loading && requests.length === 0) {
+    return <Empty description="You have not submitted any complainant requests yet." />;
+  }
+
+  return (
+    <Table<ComplainantRequestSummary>
+      columns={columns}
+      dataSource={requests}
+      loading={loading}
+      rowKey="id"
+      size={isMobile ? "small" : "middle"}
+      scroll={{ x: 900 }}
+      pagination={{
+        pageSize: 10,
+        showSizeChanger: !isMobile,
+      }}
+    />
+  );
+}
+
 export default function CasesPage() {
   const navigate = useNavigate();
   const screens = useBreakpoint();
@@ -191,6 +312,9 @@ export default function CasesPage() {
 
   const [involvedCases, setInvolvedCases] = useState<CaseSummary[]>([]);
   const [complainantCases, setComplainantCases] = useState<CaseSummary[]>([]);
+  const [complainantRequests, setComplainantRequests] = useState<
+    ComplainantRequestSummary[]
+  >([]);
   const [publicCases, setPublicCases] = useState<CaseSummary[]>([]);
 
   const [canViewInvolvedTab, setCanViewInvolvedTab] = useState(true);
@@ -199,10 +323,16 @@ export default function CasesPage() {
     setLoading(true);
     setError(null);
 
-    const [involvedResult, complainantResult, publicResult] =
+    const [
+      involvedResult,
+      complainantResult,
+      requestsResult,
+      publicResult,
+    ] =
       await Promise.allSettled([
         getMyCases(),
         getMyComplainantCases(),
+        getMyComplainantRequests(),
         getPublicCases(),
       ]);
 
@@ -228,6 +358,13 @@ export default function CasesPage() {
       setComplainantCases([]);
     }
 
+    if (requestsResult.status === "fulfilled") {
+      setComplainantRequests(requestsResult.value);
+    } else {
+      errors.push(`Complainant requests: ${getErrorMessage(requestsResult.reason)}`);
+      setComplainantRequests([]);
+    }
+
     if (publicResult.status === "fulfilled") {
       setPublicCases(publicResult.value);
     } else {
@@ -248,6 +385,30 @@ export default function CasesPage() {
 
   const tabItems = useMemo(() => {
     const items: TabsProps["items"] = [];
+    const relatedCases = dedupeCasesById([
+      ...involvedCases,
+      ...complainantCases,
+    ]);
+
+    items.push({
+      key: "related",
+      label: (
+        <Space>
+          <FolderOpenOutlined />
+          Related To Me
+          <Badge count={relatedCases.length} showZero={false} />
+        </Space>
+      ),
+      children: (
+        <CaseTable
+          cases={relatedCases}
+          loading={loading}
+          isMobile={!screens.md}
+          onOpenDetail={(id) => navigate(`/dashboard/cases/${id}`)}
+          emptyText="No cases found where you have direct visibility."
+        />
+      ),
+    });
 
     if (canViewInvolvedTab) {
       items.push({
@@ -272,11 +433,30 @@ export default function CasesPage() {
     }
 
     items.push({
-      key: "complainant",
+      key: "requests",
       label: (
         <Space>
           <FileTextOutlined />
           My Case Requests
+          <Badge count={complainantRequests.length} showZero={false} />
+        </Space>
+      ),
+      children: (
+        <RequestTable
+          requests={complainantRequests}
+          loading={loading}
+          isMobile={!screens.md}
+          onOpenCase={(id) => navigate(`/dashboard/cases/${id}`)}
+        />
+      ),
+    });
+
+    items.push({
+      key: "complainant",
+      label: (
+        <Space>
+          <FileTextOutlined />
+          My Complainant Cases
           <Badge count={complainantCases.length} showZero={false} />
         </Space>
       ),
@@ -315,6 +495,7 @@ export default function CasesPage() {
   }, [
     canViewInvolvedTab,
     complainantCases,
+    complainantRequests,
     involvedCases,
     loading,
     navigate,
