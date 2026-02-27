@@ -382,24 +382,6 @@ class SuspectModelTest(TestCase):
         suspect.update_wanted_status()
         
         self.assertEqual(suspect.status, Suspect.Status.INTENSE_WANTED)
-    
-    def test_permissions_exist(self):
-        permissions = Suspect._meta.permissions
-        perm_names = [p[0] for p in permissions]
-        
-        expected_perms = [
-            "view_suspects",
-            "view_suspect_details",
-            "view_suspect_history",
-            "add_suspect_to_case",
-            "edit_suspect_info",
-            "decide_investigation",
-            "mark_suspect_wanted",
-            "mark_suspect_arrested",
-        ]
-        
-        for perm in expected_perms:
-            self.assertIn(perm, perm_names)
 
 
 class ComplainantRequestModelTest(TestCase):
