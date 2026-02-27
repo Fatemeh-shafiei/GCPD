@@ -12,6 +12,7 @@ import {
   Empty,
   Skeleton,
   Alert,
+  Grid,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -34,12 +35,14 @@ import {
 import type { Complaint } from "../../lib/api";
 
 const { Title } = Typography;
+const { useBreakpoint } = Grid;
 
 interface ComplaintTableProps {
   complaints: Complaint[];
   loading: boolean;
   userType: "user" | "cadet" | "officer";
   onViewDetail: (id: number) => void;
+  isMobile: boolean;
 }
 
 const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
@@ -47,6 +50,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
   loading,
   userType,
   onViewDetail,
+  isMobile,
 }) => {
   const columns: ColumnsType<Complaint> = [
     {
@@ -69,6 +73,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
       dataIndex: "location",
       key: "location",
       width: 150,
+      responsive: ["md"],
     },
     {
       title: "Occurred At",
@@ -76,6 +81,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
       key: "occurred_at",
       width: 150,
       render: (date: string) => dayjs(date).format("YYYY-MM-DD HH:mm"),
+      responsive: ["lg"],
     },
     {
       title: "Status",
@@ -99,6 +105,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
           {count}/3
         </Tag>
       ),
+      responsive: ["md"],
     },
     {
       title: "Created",
@@ -106,6 +113,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
       key: "created_at",
       width: 150,
       render: (date: string) => dayjs(date).format("YYYY-MM-DD"),
+      responsive: ["lg"],
     },
     {
       title: "Actions",
@@ -146,7 +154,12 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
       columns={columns}
       dataSource={complaints}
       rowKey="id"
-      pagination={{ pageSize: 10 }}
+      size={isMobile ? "small" : "middle"}
+      scroll={{ x: 900 }}
+      pagination={{
+        pageSize: 10,
+        showSizeChanger: !isMobile,
+      }}
       onRow={(record) => ({
         onClick: () => onViewDetail(record.id),
         style: { cursor: "pointer" },
@@ -158,6 +171,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
 export default function ComplaintsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const screens = useBreakpoint();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [userComplaints, setUserComplaints] = useState<Complaint[]>([]);
@@ -222,6 +236,7 @@ export default function ComplaintsPage() {
           loading={loading}
           userType="user"
           onViewDetail={handleViewDetail}
+          isMobile={!screens.md}
         />
       ),
     });
@@ -244,6 +259,7 @@ export default function ComplaintsPage() {
           loading={loading}
           userType="cadet"
           onViewDetail={handleViewDetail}
+          isMobile={!screens.md}
         />
       ),
     });
@@ -266,6 +282,7 @@ export default function ComplaintsPage() {
           loading={loading}
           userType="officer"
           onViewDetail={handleViewDetail}
+          isMobile={!screens.md}
         />
       ),
     });
@@ -276,7 +293,7 @@ export default function ComplaintsPage() {
       title={
         <Space>
           <FileTextOutlined />
-          <Title level={4} style={{ margin: 0 }}>
+          <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
             Complaints
           </Title>
         </Space>
@@ -287,6 +304,7 @@ export default function ComplaintsPage() {
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleFileNew}
+            size={screens.md ? "middle" : "small"}
           >
             File New Complaint
           </Button>
@@ -314,6 +332,7 @@ export default function ComplaintsPage() {
           onChange={setActiveTab}
           items={tabs}
           destroyOnHidden
+          tabBarGutter={screens.md ? 24 : 8}
         />
       ) : (
         <Empty description="No complaints available" />

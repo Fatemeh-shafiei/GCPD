@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, List, Tag, Skeleton, Alert, Button, Space } from "antd";
+import { Card, List, Tag, Skeleton, Alert, Button, Space, Grid, Typography } from "antd";
 import { Link } from "react-router";
 import type { DashboardModuleProps } from "../types";
 import {
@@ -17,7 +17,11 @@ interface ComplaintsState {
   error: string | null;
 }
 
+const { useBreakpoint } = Grid;
+const { Text } = Typography;
+
 export function MyComplaintsModule(_props: DashboardModuleProps) {
+  const screens = useBreakpoint();
   const [state, setState] = useState<ComplaintsState>({
     data: null,
     loading: true,
@@ -80,7 +84,7 @@ export function MyComplaintsModule(_props: DashboardModuleProps) {
       title="My Complaints"
       bordered={false}
       extra={
-        <Space>
+        <Space wrap>
           <Tag color="processing">Open: {openCount}</Tag>
           <Tag color="default">Closed: {closedCount}</Tag>
         </Space>
@@ -97,43 +101,70 @@ export function MyComplaintsModule(_props: DashboardModuleProps) {
           size="small"
           dataSource={complaints.slice(0, 5)}
           renderItem={(complaint) => (
-            <List.Item
-              actions={[
-                <Link
-                  key="view"
-                  to={`/dashboard/complaints/${complaint.id}`}
-                >
-                  View
-                </Link>,
-              ]}
-            >
-              <List.Item.Meta
-                title={complaint.text}
-                description={complaint.location}
-              />
-              <Tag
-                color={
-                  ComplaintStatusColors[
-                    complaint.status as ComplaintStatusType
-                  ] || "default"
-                }
+            <List.Item>
+              <div
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  gap: 12,
+                  alignItems: screens.md ? "center" : "flex-start",
+                  flexWrap: screens.md ? "nowrap" : "wrap",
+                }}
               >
-                {ComplaintStatusLabels[complaint.status as ComplaintStatusType] ??
-                  complaint.status}
-              </Tag>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    strong
+                    style={{
+                      display: "block",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={complaint.text}
+                  >
+                    {complaint.text}
+                  </Text>
+                  <Text
+                    type="secondary"
+                    style={{
+                      display: "block",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={complaint.location}
+                  >
+                    {complaint.location}
+                  </Text>
+                </div>
+
+                <Tag
+                  style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }}
+                  color={
+                    ComplaintStatusColors[
+                      complaint.status as ComplaintStatusType
+                    ] || "default"
+                  }
+                >
+                  {ComplaintStatusLabels[
+                    complaint.status as ComplaintStatusType
+                  ] ?? complaint.status}
+                </Tag>
+
+                <Link to={`/dashboard/complaints/${complaint.id}`}>View</Link>
+              </div>
             </List.Item>
           )}
         />
       )}
-      <Space style={{ marginTop: 16 }}>
-        <Button type="primary">
+      <Space wrap style={{ marginTop: 16 }}>
+        <Button type="primary" size={screens.md ? "middle" : "small"}>
           <Link to="/dashboard/complaints/file">File Complaint</Link>
         </Button>
-        <Button>
+        <Button size={screens.md ? "middle" : "small"}>
           <Link to="/dashboard/complaints">View All</Link>
         </Button>
       </Space>
     </Card>
   );
 }
-

@@ -44,5 +44,5 @@ Thumbs.db
 
 # Migrations (optional — teams often keep these)
 # */migrations/
-
+report/*
 .gitignore

@@ -48,7 +48,7 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
-      <Card className="w-[500px]">
+      <Card className="w-full max-w-[560px]">
         <div className="text-center mb-6">
           <Title level={3} className="m-0">
             GCPD Registration
@@ -75,8 +75,8 @@ export default function SignupPage() {
             <Input prefix={<UserOutlined />} placeholder="Enter username" />
           </Form.Item>
 
-          <Row gutter={16}>
-            <Col span={12}>
+          <Row gutter={[12, 0]}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="firstName"
                 label="First Name"
@@ -90,7 +90,7 @@ export default function SignupPage() {
                 <Input placeholder="Enter first name" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="lastName"
                 label="Last Name"

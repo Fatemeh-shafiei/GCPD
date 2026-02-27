@@ -87,7 +87,7 @@ export default function FileComplaintPage() {
               </Text>
               <Button
                 type="primary"
-                onClick={() => navigate(`/complaints/${success.id}`)}
+                onClick={() => navigate(`complaints/${success.id}`)}
               >
                 View Status
               </Button>

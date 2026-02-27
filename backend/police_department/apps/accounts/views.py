@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.db.models import Q
 from .models import Role, User
 from .serializer import UserSerializer, LoginSerializer
 from apps.cases.models import BaseCase
@@ -106,6 +107,12 @@ class ActiveStaffCountView(APIView):
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
     )
     def get(self, request):
+        officer_roles_filter = (
+            Q(main_role__name__icontains="officer")
+            | Q(main_role__name__iexact="sergeant")
+            | Q(main_role__name__iexact="captain")
+            | Q(main_role__name__iexact="chief")
+        )
         return Response(
             {
                 "count": User.objects.filter(
