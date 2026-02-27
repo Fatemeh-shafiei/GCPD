@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   BookOutlined,
   CheckCircleOutlined,
@@ -30,6 +31,7 @@ import {
   getSolvedCasesCount,
   type SolvedCasesCount,
 } from "../../lib/api";
+import { useAuth } from "../../store/authStore";
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -78,10 +80,11 @@ const policeRanks = [
 ];
 
 export default function HomePage() {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [solvedCases, setSolvedCases] = useState<number | null>(null);
   const [activeOfficers, setActiveOfficers] = useState<number | null>(null);
   const [activeUsers, setActiveUsers] = useState<number | null>(null);
-  const [loadingStatistics, setLoadingStatistics] = useState(false);
   const [statisticsError, setStatisticsError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,7 +92,6 @@ export default function HomePage() {
 
     const loadStatistics = async () => {
       try {
-        setLoadingStatistics(true);
         setStatisticsError(null);
 
         const [activeUsers, activeStaff, solvedCases]: [
@@ -110,9 +112,6 @@ export default function HomePage() {
       } catch (error) {
         if (!isMounted) return;
         setStatisticsError("Unable to load live department statistics.");
-      } finally {
-        if (!isMounted) return;
-        setLoadingStatistics(false);
       }
     };
 
@@ -144,10 +143,25 @@ export default function HomePage() {
             <Text type="danger">{statisticsError}</Text>
           )}
           <Flex gap="middle" justify="center" className="flex-wrap">
-            <Button type="primary" size="large" icon={<FileTextOutlined />}>
+            <Button
+              type="primary"
+              size="large"
+              icon={<FileTextOutlined />}
+              onClick={() =>
+                navigate(
+                  isAuthenticated ? "/dashboard/complaints/file" : "/login",
+                )
+              }
+            >
               File a Complaint
             </Button>
-            <Button size="large" icon={<IdcardOutlined />}>
+            <Button
+              size="large"
+              icon={<IdcardOutlined />}
+              onClick={() =>
+                navigate(isAuthenticated ? "/dashboard/complaints" : "/login")
+              }
+            >
               Check Case Status
             </Button>
           </Flex>

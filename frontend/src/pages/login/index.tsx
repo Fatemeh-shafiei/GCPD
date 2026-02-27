@@ -26,8 +26,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <Card className="w-[400px]">
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <Card className="w-full max-w-[400px]">
         <div className="text-center mb-6">
           <h3 className="m-0 text-xl font-semibold">GCPD Login</h3>
         </div>

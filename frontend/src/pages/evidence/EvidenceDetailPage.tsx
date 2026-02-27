@@ -13,8 +13,10 @@ import {
   List,
   Modal,
   Space,
+  Skeleton,
   Tag,
   Typography,
+  Grid,
 } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
@@ -35,9 +37,11 @@ import {
 } from "../../types/evidence";
 
 const { Title, Text, Paragraph } = Typography;
+const { useBreakpoint } = Grid;
 
 export default function EvidenceDetailPage() {
   const navigate = useNavigate();
+  const screens = useBreakpoint();
   const { caseId, evidenceId } = useParams<{
     caseId: string;
     evidenceId: string;
@@ -290,7 +294,12 @@ export default function EvidenceDetailPage() {
       <>
         <Divider>Attachments</Divider>
         <List
-          grid={{ gutter: 16, column: 3 }}
+          grid={{
+            gutter: 16,
+            xs: 1,
+            sm: 2,
+            md: 3,
+          }}
           dataSource={evidence.attachments}
           renderItem={(attachment) => (
             <List.Item>
@@ -368,7 +377,7 @@ export default function EvidenceDetailPage() {
             <Button icon={<ArrowLeftOutlined />} onClick={handleBack}>
               Back
             </Button>
-            <Title level={4} style={{ margin: 0 }}>
+            <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
               Evidence Details
             </Title>
           </Space>
@@ -425,7 +434,7 @@ export default function EvidenceDetailPage() {
         open={!!imagePreview}
         onCancel={() => setImagePreview(null)}
         footer={null}
-        width={800}
+        width={screens.md ? 800 : "95%"}
       >
         <Image
           src={imagePreview || ""}

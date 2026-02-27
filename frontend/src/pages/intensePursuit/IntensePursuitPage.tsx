@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Card, Table, Tag, Alert, Skeleton, Avatar, Typography } from "antd";
+import { Card, Table, Tag, Alert, Skeleton, Avatar, Typography, Grid } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { SuspectSummary } from "../../lib/api";
 import { getIntenseWantedSuspects } from "../../lib/api";
 
 const { Paragraph, Text, Title } = Typography;
+const { useBreakpoint } = Grid;
 
 interface PageState {
   data: SuspectSummary[] | null;
@@ -13,6 +14,7 @@ interface PageState {
 }
 
 export default function IntensePursuitPage() {
+  const screens = useBreakpoint();
   const [state, setState] = useState<PageState>({
     data: null,
     loading: true,
@@ -198,10 +200,11 @@ export default function IntensePursuitPage() {
           rowKey={(record) => record.id}
           dataSource={suspects}
           columns={columns}
+          size={screens.md ? "middle" : "small"}
+          scroll={{ x: 980 }}
           pagination={false}
         />
       )}
     </Card>
   );
 }
-

@@ -9,6 +9,7 @@ import {
   Space,
   Typography,
   Drawer,
+  Grid,
 } from "antd";
 import {
   MenuFoldOutlined,
@@ -26,6 +27,7 @@ import { canReviewEvidence, isCoroner, isDetective } from "../types/roles";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
+const { useBreakpoint } = Grid;
 
 const menuItems = [
   {
@@ -87,6 +89,7 @@ export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const screens = useBreakpoint();
 
   const currentMenuItems = getRoleBasedMenuItems(user?.main_role);
 
@@ -146,7 +149,7 @@ export default function DashboardLayout() {
         placement="left"
         onClose={() => setDrawerOpen(false)}
         open={drawerOpen}
-        size={250}
+        width={screens.sm ? 250 : "80vw"}
         styles={{
           body: { padding: 0 },
         }}
@@ -157,7 +160,7 @@ export default function DashboardLayout() {
       <Layout>
         <Header
           style={{
-            padding: "0 16px",
+            padding: screens.md ? "0 16px" : "0 8px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -201,8 +204,8 @@ export default function DashboardLayout() {
 
         <Content
           style={{
-            margin: 16,
-            padding: 24,
+            margin: screens.md ? 16 : 8,
+            padding: screens.md ? 24 : 12,
             borderRadius: 8,
           }}
         >

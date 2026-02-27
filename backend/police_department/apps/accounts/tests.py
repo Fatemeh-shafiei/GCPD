@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.urls import reverse
+from django.db import models
 from rest_framework import status
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
@@ -15,6 +16,7 @@ class UserCreateViewTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        Role.objects.get_or_create(name="Citizen")
         self.url = reverse("user-register")
         self.valid_user_data = {
             "username": "testuser",
@@ -299,6 +301,9 @@ class DashboardStatsTests(TestCase):
         self.citizen_role = Role.objects.create(name="Citizen")
         self.police_officer_role = Role.objects.create(name="Police Officer")
         self.patrol_officer_role = Role.objects.create(name="Patrol Officer")
+        self.sergeant_role = Role.objects.create(name="Sergeant")
+        self.captain_role = Role.objects.create(name="Captain")
+        self.chief_role = Role.objects.create(name="Chief")
 
         self.user = User.objects.create_user(
             username="stats_user",

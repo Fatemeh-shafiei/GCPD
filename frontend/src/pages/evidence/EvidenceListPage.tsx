@@ -13,7 +13,9 @@ import {
   Badge,
   Popconfirm,
   message,
+  Grid,
 } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import {
   PlusOutlined,
   EyeOutlined,
@@ -35,6 +37,7 @@ import { useAuth } from "../../store/authStore";
 import { canSubmitEvidence } from "../../types/roles";
 
 const { Title, Text } = Typography;
+const { useBreakpoint } = Grid;
 
 // Get icon for evidence type
 const getEvidenceIcon = (type: EvidenceType) => {
@@ -76,6 +79,7 @@ export default function EvidenceListPage() {
   const navigate = useNavigate();
   const { caseId } = useParams<{ caseId: string }>();
   const { user } = useAuth();
+  const screens = useBreakpoint();
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +122,7 @@ export default function EvidenceListPage() {
     navigate(`/dashboard/cases/${caseId}/evidence/${id}`);
   };
 
-  const columns = [
+  const columns: ColumnsType<Evidence> = [
     {
       title: "Type",
       dataIndex: "evidence_type",
@@ -154,6 +158,7 @@ export default function EvidenceListPage() {
       key: "recorded_by",
       width: 120,
       render: (id: number) => `User #${id}`,
+      responsive: ["md"],
     },
     {
       title: "Date",
@@ -170,6 +175,7 @@ export default function EvidenceListPage() {
       render: (attachments: any[]) => (
         <Badge count={attachments.length} showZero />
       ),
+      responsive: ["md"],
     },
     {
       title: "Actions",
@@ -217,7 +223,7 @@ export default function EvidenceListPage() {
     <Card
       title={
         <Space>
-          <Title level={4} style={{ margin: 0 }}>
+          <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
             Case Evidence
           </Title>
         </Space>
@@ -228,6 +234,7 @@ export default function EvidenceListPage() {
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleAddEvidence}
+            size={screens.md ? "middle" : "small"}
           >
             Add Evidence
           </Button>
@@ -268,16 +275,21 @@ export default function EvidenceListPage() {
           columns={columns}
           dataSource={evidence}
           rowKey="id"
+          size={screens.md ? "middle" : "small"}
+          scroll={{ x: 900 }}
           pagination={{
             pageSize: 10,
-            showSizeChanger: true,
+            showSizeChanger: !!screens.md,
             showTotal: (total) => `Total ${total} items`,
           }}
         />
       )}
 
       <div style={{ marginTop: 24, textAlign: "center" }}>
-        <Button onClick={() => navigate(`/dashboard/cases/${caseId}`)}>
+        <Button
+          block={!screens.md}
+          onClick={() => navigate(`/dashboard/cases/${caseId}`)}
+        >
           Back to Case
         </Button>
       </div>

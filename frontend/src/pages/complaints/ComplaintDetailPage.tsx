@@ -16,6 +16,8 @@ import {
   List,
   Badge,
   DatePicker,
+  Skeleton,
+  Grid,
 } from "antd";
 import {
   FileTextOutlined,
@@ -49,11 +51,13 @@ import type { Complaint } from "../../lib/api";
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
+const { useBreakpoint } = Grid;
 
 export default function ComplaintDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const screens = useBreakpoint();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
@@ -248,18 +252,19 @@ export default function ComplaintDetailPage() {
   return (
     <Card
       title={
-        <Space>
+        <Space wrap>
           <FileTextOutlined />
-          <Title level={4} style={{ margin: 0 }}>
+          <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
             Complaint #{complaint.id}
           </Title>
         </Space>
       }
       extra={
-        <Space>
+        <Space wrap>
           <Button
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate("/dashboard/complaints")}
+            size={screens.md ? "middle" : "small"}
           >
             Back
           </Button>
@@ -268,16 +273,18 @@ export default function ComplaintDetailPage() {
               type="primary"
               icon={<EditOutlined />}
               onClick={openResubmitMode}
+              size={screens.md ? "middle" : "small"}
             >
               Edit & Resubmit
             </Button>
           )}
           {canReview && !resubmitMode && !isDiscarded && (
-            <Space>
+            <Space wrap>
               <Button
                 danger
                 icon={<CloseCircleOutlined />}
                 onClick={() => openReviewModal("return")}
+                size={screens.md ? "middle" : "small"}
               >
                 Return
               </Button>
@@ -285,6 +292,7 @@ export default function ComplaintDetailPage() {
                 type="primary"
                 icon={<CheckCircleOutlined />}
                 onClick={() => openReviewModal("approve")}
+                size={screens.md ? "middle" : "small"}
               >
                 Approve
               </Button>
@@ -501,6 +509,7 @@ export default function ComplaintDetailPage() {
           reviewForm.resetFields();
         }}
         footer={null}
+        width={screens.md ? 520 : "95%"}
       >
         {reviewAction === "approve" ? (
           <div>
