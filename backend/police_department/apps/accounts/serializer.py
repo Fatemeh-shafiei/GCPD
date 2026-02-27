@@ -110,12 +110,125 @@ class UserPublicSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 
-            'username', 
-            'first_name', 
+            'id',
+            'username',
+            'first_name',
             'last_name',
             'national_id',
             'main_role',
             'role_name'
         ]
-        read_only_fields = fields 
+        read_only_fields = fields
+
+
+class RoleSerializer(serializers.ModelSerializer):
+    """
+    Serializer for Role CRUD operations.
+    Allows creating, updating, and deleting roles dynamically.
+    """
+    group_name = serializers.CharField(source='group.name', read_only=True)
+    permissions_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Role
+        fields = [
+            'id', 'name', 'description', 'group', 'group_name',
+            'is_active', 'is_exclusive', 'permissions_count',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'group', 'group_name', 'created_at', 'updated_at', 'permissions_count']
+    
+    def get_permissions_count(self, obj):
+        if obj.group:
+            return obj.group.permissions.count()
+        return 0
+    
+    def validate_name(self, value):
+        """Ensure role name is unique and valid."""
+        if not value.strip():
+            raise serializers.ValidationError("Role name cannot be empty.")
+        
+        # Check for existing role with same name (case-insensitive)
+        if Role.objects.filter(name__iexact=value).exclude(pk=self.instance.pk if self.instance else None).exists():
+            raise serializers.ValidationError("A role with this name already exists.")
+        
+        return value
+
+
+class RoleCreateUpdateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for creating and updating roles with permission assignment.
+    """
+    permission_codenames = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        write_only=True,
+        help_text="List of permission codenames (e.g., 'accounts.view_user')"
+    )
+    
+    class Meta:
+        model = Role
+        fields = [
+            'id', 'name', 'description', 'is_active', 'is_exclusive',
+            'permission_codenames', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def validate_permission_codenames(self, value):
+        """Validate permission codenames exist."""
+        from django.contrib.auth.models import Permission
+        
+        valid_perms = []
+        for codename in value:
+            try:
+                app_label, codename_only = codename.split('.')
+                perm = Permission.objects.filter(
+                    content_type__app_label=app_label,
+                    codename=codename_only
+                ).first()
+                if perm:
+                    valid_perms.append(perm)
+                else:
+                    raise serializers.ValidationError(f"Permission '{codename}' does not exist.")
+            except ValueError:
+                raise serializers.ValidationError(f"Invalid permission format: '{codename}'. Use 'app_label.codename'")
+        
+        return valid_perms
+    
+    def create(self, validated_data):
+        permissions = validated_data.pop('permission_codenames', [])
+        
+        # Create Django Group for the role
+        from django.contrib.auth.models import Group
+        group = Group.objects.create(name=validated_data['name'])
+        
+        # Assign permissions to group
+        if permissions:
+            group.permissions.set(permissions)
+        
+        # Create Role linked to the group
+        role = Role.objects.create(group=group, **validated_data)
+        
+        return role
+    
+    def update(self, instance, validated_data):
+        permissions = validated_data.pop('permission_codenames', None)
+        
+        # Update role fields
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        
+        # Update group permissions if provided
+        if permissions is not None and instance.group:
+            instance.group.permissions.set(permissions)
+        
+        instance.save()
+        return instance
+
+
+class RoleMinimalSerializer(serializers.ModelSerializer):
+    """Minimal role serializer for user display."""
+    class Meta:
+        model = Role
+        fields = ['id', 'name', 'is_active']
+        read_only_fields = fields

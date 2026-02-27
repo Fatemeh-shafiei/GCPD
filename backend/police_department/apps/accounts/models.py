@@ -17,18 +17,7 @@ class Role(models.Model):
         null=True,
         blank=True,
     )
-    def has_perm(self, permission_string):
-        if not self.group:
-            return False
-        
-        try:
-            app_label, codename = permission_string.split('.')
-            return self.group.permissions.filter(
-                content_type__app_label=app_label,
-                codename=codename
-            ).exists()
-        except ValueError:
-            return False
+    
     is_active = models.BooleanField(default=True)
     is_exclusive = models.BooleanField(default=False)
 
@@ -38,6 +27,10 @@ class Role(models.Model):
     class Meta:
         ordering = ["name"]
         indexes = [models.Index(fields=["name"]), models.Index(fields=["is_active"])]
+        permissions = [
+            ("manage_role", "Can manage roles (create/update/delete)"),
+            ("assign_role", "Can assign roles to users"),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -45,7 +38,7 @@ class Role(models.Model):
     def has_perm(self, permission_string):
         if not self.group:
             return False
-        
+
         try:
             app_label, codename = permission_string.split('.')
             return self.group.permissions.filter(

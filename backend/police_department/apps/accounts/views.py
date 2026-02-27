@@ -1,17 +1,19 @@
 from django.shortcuts import render
 from django.db.models import Q
 from .models import Role, User
-from .serializer import UserSerializer, LoginSerializer
+from .serializer import UserSerializer, LoginSerializer, RoleSerializer, RoleCreateUpdateSerializer, RoleMinimalSerializer
 from apps.cases.models import BaseCase
-from rest_framework.generics import CreateAPIView
+from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
+from rest_framework import generics
+from apps.accounts.permissions import HasPerm
 
 # Create your views here.
 
@@ -133,3 +135,314 @@ class SolvedCasesCountView(APIView):
     def get(self, request):
         solved_count = BaseCase.objects.filter(status=BaseCase.Status.CLOSED).count()
         return Response({"count": solved_count, "state": BaseCase.Status.CLOSED})
+
+
+# ==================== Role Management Views ====================
+
+@extend_schema(
+    tags=["roles"],
+    summary="List All Roles",
+    description="Retrieve a list of all roles in the system. Requires admin or role management permission.",
+    responses={
+        200: RoleSerializer(many=True),
+        401: {"type": "object", "properties": {"detail": {"type": "string"}}},
+        403: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Roles List Response",
+            response_only=True,
+            value=[
+                {
+                    "id": 1,
+                    "name": "Citizen",
+                    "description": "Regular citizen user",
+                    "group_name": "Citizen",
+                    "is_active": True,
+                    "is_exclusive": False,
+                    "permissions_count": 5,
+                    "created_at": "2025-01-01T00:00:00Z",
+                    "updated_at": "2025-01-01T00:00:00Z"
+                },
+                {
+                    "id": 2,
+                    "name": "Detective",
+                    "description": "Police detective",
+                    "group_name": "Detective",
+                    "is_active": True,
+                    "is_exclusive": True,
+                    "permissions_count": 15,
+                    "created_at": "2025-01-01T00:00:00Z",
+                    "updated_at": "2025-01-01T00:00:00Z"
+                }
+            ]
+        )
+    ],
+)
+class RoleListView(generics.ListAPIView):
+    """
+    List all roles in the system.
+    
+    Permission: Requires 'accounts.manage_role' permission or admin access.
+    """
+    queryset = Role.objects.all().order_by('name')
+    serializer_class = RoleSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Create New Role",
+    description="""
+    Create a new role with optional permissions.
+    
+    This endpoint allows dynamic role creation without code changes.
+    When a role is created, a corresponding Django Group is automatically created
+    and linked to the role for permission management.
+    
+    **Permissions:**
+    - Provide permission codenames in format 'app_label.codename'
+    - Example: 'accounts.view_user', 'cases.add_suspect'
+    """,
+    request=RoleCreateUpdateSerializer,
+    responses={
+        201: RoleSerializer,
+        400: {"type": "object", "properties": {"errors": {"type": "object"}}},
+        401: {"type": "object", "properties": {"detail": {"type": "string"}}},
+        403: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Create Detective Role",
+            request_only=True,
+            value={
+                "name": "Detective",
+                "description": "Police detective with investigation permissions",
+                "is_active": True,
+                "is_exclusive": True,
+                "permission_codenames": [
+                    "cases.view_case",
+                    "cases.add_suspect",
+                    "evidence.view_evidence",
+                    "board.edit_access_board"
+                ]
+            }
+        ),
+        OpenApiExample(
+            "Create Role Response",
+            response_only=True,
+            value={
+                "id": 5,
+                "name": "Detective",
+                "description": "Police detective with investigation permissions",
+                "group_name": "Detective",
+                "is_active": True,
+                "is_exclusive": True,
+                "permissions_count": 4,
+                "created_at": "2025-02-27T10:00:00Z",
+                "updated_at": "2025-02-27T10:00:00Z"
+            }
+        ),
+        OpenApiExample(
+            "Error - Duplicate Name",
+            response_only=True,
+            value={
+                "errors": {
+                    "name": ["A role with this name already exists."]
+                }
+            }
+        )
+    ],
+)
+class RoleCreateView(generics.CreateAPIView):
+    """
+    Create a new role dynamically.
+    
+    Permission: Requires 'accounts.manage_role' permission or admin access.
+    """
+    serializer_class = RoleCreateUpdateSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Get Role Details",
+    description="Retrieve details of a specific role by ID.",
+    parameters=[
+        OpenApiParameter(
+            name='pk',
+            type=int,
+            location=OpenApiParameter.PATH,
+            description="Role ID",
+            required=True,
+        )
+    ],
+    responses={
+        200: RoleSerializer,
+        404: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+)
+class RoleDetailView(generics.RetrieveAPIView):
+    """
+    Retrieve details of a specific role.
+    
+    Permission: Requires 'accounts.manage_role' permission.
+    """
+    queryset = Role.objects.all()
+    serializer_class = RoleSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Update Role",
+    description="""
+    Update an existing role's details and permissions.
+    
+    **Note:** Role name changes will update the linked Django Group name.
+    Permission changes will replace all existing permissions for the role.
+    """,
+    request=RoleCreateUpdateSerializer,
+    responses={
+        200: RoleSerializer,
+        400: {"type": "object", "properties": {"errors": {"type": "object"}}},
+        404: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+    examples=[
+        OpenApiExample(
+            "Update Role Permissions",
+            request_only=True,
+            value={
+                "name": "Detective",
+                "description": "Updated description",
+                "is_active": True,
+                "permission_codenames": [
+                    "cases.view_case",
+                    "cases.add_suspect",
+                    "cases.delete_suspect",
+                    "evidence.view_evidence"
+                ]
+            }
+        )
+    ],
+)
+class RoleUpdateView(generics.UpdateAPIView):
+    """
+    Update a role's details and permissions.
+    
+    Permission: Requires 'accounts.manage_role' permission.
+    """
+    queryset = Role.objects.all()
+    serializer_class = RoleCreateUpdateSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Delete Role",
+    description="""
+    Delete a role from the system.
+    
+    **Important:** 
+    - Users assigned to this role will have their role set to NULL
+    - The linked Django Group will also be deleted
+    - This action cannot be undone
+    """,
+    parameters=[
+        OpenApiParameter(
+            name='pk',
+            type=int,
+            location=OpenApiParameter.PATH,
+            description="Role ID",
+            required=True,
+        )
+    ],
+    responses={
+        204: {"description": "Role successfully deleted"},
+        404: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+)
+class RoleDeleteView(generics.DestroyAPIView):
+    """
+    Delete a role from the system.
+    
+    Permission: Requires 'accounts.manage_role' permission.
+    """
+    queryset = Role.objects.all()
+    serializer_class = RoleSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+    
+    def perform_destroy(self, instance):
+        # Set users with this role to have no role
+        User.objects.filter(main_role=instance).update(main_role=None)
+        instance.delete()
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="List Available Permissions",
+    description="List all available permissions in the system that can be assigned to roles.",
+    responses={
+        200: {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "codename": {"type": "string"},
+                            "name": {"type": "string"},
+                            "app_label": {"type": "string"}
+                        }
+                    }
+                }
+            }
+        }
+    },
+)
+class AvailablePermissionsView(APIView):
+    """
+    List all available permissions for role assignment.
+    
+    Permission: Requires 'accounts.manage_role' permission.
+    """
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+    
+    def get(self, request):
+        from django.contrib.auth.models import Permission
+        
+        permissions = Permission.objects.all().select_related('content_type')
+        
+        data = [
+            {
+                "codename": f"{perm.content_type.app_label}.{perm.codename}",
+                "name": perm.name,
+                "app_label": perm.content_type.app_label,
+            }
+            for perm in permissions
+        ]
+        
+        return Response({"permissions": data})
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Get Available Roles",
+    description="Get list of active roles for user assignment (public endpoint).",
+    responses={
+        200: RoleMinimalSerializer(many=True),
+    },
+)
+class AvailableRolesView(generics.ListAPIView):
+    """
+    List all active roles available for assignment.
+    
+    This is a public endpoint that returns only active roles
+    with minimal information (id, name).
+    """
+    serializer_class = RoleMinimalSerializer
+    permission_classes = []
+    
+    def get_queryset(self):
+        return Role.objects.filter(is_active=True).order_by('name')
