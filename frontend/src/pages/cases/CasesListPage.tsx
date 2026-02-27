@@ -20,6 +20,7 @@ import {
   type CaseSummary,
 } from "../../lib/api";
 import { useAuth } from "../../store/authStore";
+import { getCaseStatusColor, getCaseStatusLabel } from "../../types/cases";
 
 const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -111,8 +112,8 @@ export default function CasesListPage() {
       key: "status",
       width: 140,
       render: (status: string) => (
-        <Tag color="blue" style={{ textTransform: "capitalize" }}>
-          {status.replace(/_/g, " ")}
+        <Tag color={getCaseStatusColor(status)}>
+          {getCaseStatusLabel(status)}
         </Tag>
       ),
     },
@@ -131,6 +132,12 @@ export default function CasesListPage() {
       width: 260,
       render: (_, record: CaseSummary) => (
         <Space wrap>
+          <Button
+            size={screens.md ? "middle" : "small"}
+            onClick={() => navigate(`/dashboard/cases/${record.id}`)}
+          >
+            View
+          </Button>
           <Button
             size={screens.md ? "middle" : "small"}
             onClick={() => navigate(`/dashboard/cases/${record.id}/evidence`)}

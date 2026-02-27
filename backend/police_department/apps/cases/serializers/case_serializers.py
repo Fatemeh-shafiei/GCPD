@@ -1,5 +1,5 @@
-from amqp import NotFound
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from apps.accounts.models import User
 from apps.cases.models import ComplaintCase, CrimeSceneCase, Suspect, BaseCase
 from apps.complaints.models import Complaint

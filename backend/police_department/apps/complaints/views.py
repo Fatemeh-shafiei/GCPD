@@ -18,6 +18,14 @@ from apps.accounts.permissions import HasPerm
 User = get_user_model()
 
 
+def _is_officer_user(user) -> bool:
+    """True if user is an officer (reviewing officer) and not a cadet."""
+    role_name = (
+        getattr(getattr(user, "main_role", None), "name", "") or ""
+    ).lower()
+    return "officer" in role_name and "cadet" not in role_name
+
+
 @extend_schema(
     tags=["complaints"],
     summary="List or Create Complaints",
@@ -147,14 +155,19 @@ class ComplaintDetailView(RetrieveUpdateAPIView):
 class AssignedComplaintListView(ListAPIView):
     """
     List complaints assigned to the authenticated user (cadet or officer).
-    GET: List complaints where assigned_cadet or assigned_officer is the current user
+    GET: Officers only see complaints in UNDER_OFFICER_REVIEW assigned to them.
+         Cadets see complaints assigned to them as cadet or officer.
     """
     serializer_class = ComplaintSerializer
     permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
 
     def get_queryset(self):
         user = self.request.user
-        # Return complaints assigned to this user as either cadet or officer, ordered by created_at
+        if _is_officer_user(user):
+            return Complaint.objects.filter(
+                assigned_officer=user,
+                status=Complaint.Status.UNDER_OFFICER_REVIEW,
+            ).order_by('-created_at')
         return Complaint.objects.filter(
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         ).order_by('-created_at')
@@ -163,14 +176,18 @@ class AssignedComplaintListView(ListAPIView):
 class AssignedComplaintDetailView(RetrieveAPIView):
     """
     Retrieve a specific complaint assigned to the authenticated user (cadet or officer).
-    GET: Return complaint detail if assigned to current user as cadet or officer
+    GET: Officers only see complaints in UNDER_OFFICER_REVIEW assigned to them.
     """
     serializer_class = ComplaintSerializer
     permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
 
     def get_queryset(self):
         user = self.request.user
-        # Only return complaints assigned to this user as either cadet or officer
+        if _is_officer_user(user):
+            return Complaint.objects.filter(
+                assigned_officer=user,
+                status=Complaint.Status.UNDER_OFFICER_REVIEW,
+            )
         return Complaint.objects.filter(
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         )
