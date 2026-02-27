@@ -50,6 +50,7 @@ class Trial(models.Model):
             ("schedule_trial", "Can schedule trial"),
             ("manage_trial", "Can manage trial lifecycle"),
             ("decide_trial", "Can decide trial verdicts"),
+            ("view_trial_dossier", "Can view full trial case dossier"),
         ]
 
     def __str__(self):
@@ -62,36 +63,75 @@ class Trial(models.Model):
         if self.ended_at and self.started_at and self.ended_at < self.started_at:
             raise ValidationError({"ended_at": "ended_at cannot be before started_at."})
 
-    def mark_in_progress(self):
-        self.status = self.Status.IN_PROGRESS
-        if not self.started_at:
-            self.started_at = timezone.now()
-        self.save(update_fields=["status", "started_at", "updated_at"])
-
-        # Keep case workflow synchronized with trial start.
-        if self.case.status != self.case.Status.TRIAL_HELD:
-            self.case.status = self.case.Status.TRIAL_HELD
-            self.case.save(update_fields=["status", "updated_at"])
-
-    def mark_completed(self):
-        self.status = self.Status.COMPLETED
-        if not self.ended_at:
-            self.ended_at = timezone.now()
-        self.save(update_fields=["status", "ended_at", "updated_at"])
-
-        # Close case when all related suspects have final trial outcomes.
+    def _all_case_suspects_finalized(self):
         suspects_qs = self.case.suspects.all()
         if not suspects_qs.exists():
-            return
-        unresolved = suspects_qs.exclude(
+            return False
+        return not suspects_qs.exclude(
             status__in=[
                 suspects_qs.model.Status.TRIAL_ACQUITTED,
                 suspects_qs.model.Status.CONVICTED,
             ]
         ).exists()
-        if not unresolved and self.case.status != self.case.Status.CLOSED:
-            self.case.status = self.case.Status.CLOSED
-            self.case.save(update_fields=["status", "updated_at"])
+
+    def _sync_case_state_on_status_change(self):
+        case_model = self.case.__class__
+
+        if self.status == self.Status.IN_PROGRESS:
+            if self.case.status not in [self.case.Status.TRIAL_HELD, self.case.Status.CLOSED]:
+                new_status = self.case.Status.TRIAL_HELD
+                case_model.objects.filter(pk=self.case_id).update(
+                    status=new_status,
+                    updated_at=timezone.now(),
+                )
+                self.case.status = new_status
+            return
+
+        if self.status == self.Status.COMPLETED and self._all_case_suspects_finalized():
+            if self.case.status != self.case.Status.CLOSED:
+                new_status = self.case.Status.CLOSED
+                case_model.objects.filter(pk=self.case_id).update(
+                    status=new_status,
+                    updated_at=timezone.now(),
+                )
+                self.case.status = new_status
+
+    def save(self, *args, **kwargs):
+        old_status = None
+        if self.pk:
+            try:
+                old_status = Trial.objects.only("status").get(pk=self.pk).status
+            except Trial.DoesNotExist:
+                old_status = None
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = set(update_fields)
+
+        if self.status == self.Status.IN_PROGRESS and not self.started_at:
+            self.started_at = timezone.now()
+            if update_fields is not None:
+                update_fields.add("started_at")
+        if self.status == self.Status.COMPLETED and not self.ended_at:
+            self.ended_at = timezone.now()
+            if update_fields is not None:
+                update_fields.add("ended_at")
+
+        if update_fields is not None:
+            kwargs["update_fields"] = list(update_fields)
+
+        super().save(*args, **kwargs)
+
+        if old_status != self.status:
+            self._sync_case_state_on_status_change()
+
+    def mark_in_progress(self):
+        self.status = self.Status.IN_PROGRESS
+        self.save(update_fields=["status", "started_at", "updated_at"])
+
+    def mark_completed(self):
+        self.status = self.Status.COMPLETED
+        self.save(update_fields=["status", "ended_at", "updated_at"])
 
 
 class TrialDecision(models.Model):
@@ -159,3 +199,9 @@ class TrialDecision(models.Model):
         if self.suspect.status != new_status:
             self.suspect.status = new_status
             self.suspect.save(update_fields=["status", "updated_at"])
+
+        # Auto-complete trial when all case suspects reach final trial outcomes.
+        trial = self.trial
+        if trial.status != trial.Status.COMPLETED and trial._all_case_suspects_finalized():
+            trial.status = trial.Status.COMPLETED
+            trial.save(update_fields=["status", "ended_at", "updated_at"])
