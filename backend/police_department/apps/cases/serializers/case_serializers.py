@@ -274,17 +274,26 @@ class CaseAssignmentSerializer(serializers.ModelSerializer):
         # captain assignment
         if 'captain_id' in validated_data:
             captain = self.get_target_user(validated_data['captain_id'])
-            instance.assign_captain(captain, user)
+            if instance.status == BaseCase.Status.CREATED and instance.captain_id is None:
+                instance.assign_captain(captain, user)
+            else:
+                instance.update_captain(captain, user)
 
         # detective assignment  
         if 'detective_id' in validated_data:
             detective = self.get_target_user(validated_data['detective_id'])
-            instance.assign_detective(detective, user)
+            if instance.status == BaseCase.Status.UNDER_CAPTAIN_REVIEW:
+                instance.assign_detective(detective, user)
+            else:
+                instance.update_detective(detective, user)
 
         # sergeant assignment
         if 'sergeant_id' in validated_data:
             sergeant = self.get_target_user(validated_data['sergeant_id']) 
-            instance.assign_sergeant(sergeant, user)
+            if instance.status == BaseCase.Status.UNDER_CAPTAIN_REVIEW:
+                instance.assign_sergeant(sergeant, user)
+            else:
+                instance.update_sergeant(sergeant, user)
 
         # police officer assignment
         if 'police_officer_id' in validated_data:

@@ -9,6 +9,7 @@ import type { User } from "../../store/authStore";
 import {
   ProfileSummaryModule,
   MyComplaintsModule,
+  MyCasesModule,
   ComplaintReviewModule,
   CoronerEvidenceModule,
   DetectiveBoardsModule,
@@ -19,6 +20,7 @@ import {
   FileTextOutlined,
   ExperimentOutlined,
   OrderedListOutlined,
+  FolderOpenOutlined,
 } from "@ant-design/icons";
 
 const baseVisibility = () => true;
@@ -39,6 +41,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     icon: <FileTextOutlined />,
     isVisible: baseVisibility,
     render: ({ user }) => <MyComplaintsModule user={user} />,
+  },
+  {
+    id: "my-cases",
+    title: "My Cases",
+    description:
+      "Cases you are related to as assigned staff or complainant.",
+    icon: <FolderOpenOutlined />,
+    isVisible: baseVisibility,
+    render: ({ user }) => <MyCasesModule user={user} />,
   },
   {
     id: "complaint-review",
@@ -77,4 +88,3 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     render: ({ user }) => <IntensePursuitModule user={user} />,
   },
 ];
-

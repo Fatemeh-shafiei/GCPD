@@ -21,6 +21,7 @@ import { ArrowLeftOutlined, FileSearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
   getCaseDetail,
+  updateCaseAssignments,
   updateCaseStatus,
   updateCaseVisibility,
   type CaseDetail,
@@ -58,6 +59,21 @@ function getSuspectName(suspect: Record<string, any>): string {
   return suspect.title ?? `Suspect #${suspect.id ?? "?"}`;
 }
 
+type AssignmentField =
+  | "captain_id"
+  | "detective_id"
+  | "sergeant_id"
+  | "police_officer_id"
+  | "patrol_officer_id";
+
+const ASSIGNMENT_LABELS: Record<AssignmentField, string> = {
+  captain_id: "Captain",
+  detective_id: "Detective",
+  sergeant_id: "Sergeant",
+  police_officer_id: "Police Officer",
+  patrol_officer_id: "Patrol Officer",
+};
+
 export default function CaseDetailPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
@@ -70,6 +86,11 @@ export default function CaseDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
+  const [assignmentField, setAssignmentField] = useState<AssignmentField | null>(
+    null,
+  );
+  const [assignmentUserId, setAssignmentUserId] = useState("");
 
   const parsedCaseId = Number(caseId);
 
@@ -118,20 +139,70 @@ export default function CaseDetailPage() {
     !!data && !!user && data.detective?.id === user.id;
   const isAssignedSergeant =
     !!data && !!user && data.sergeant?.id === user.id;
+  const isAssignedCaptain =
+    !!data && !!user && data.captain?.id === user.id;
+
+  const normalizedRole = (user?.main_role ?? "")
+    .toString()
+    .trim()
+    .toLowerCase();
+  const isChief =
+    normalizedRole === UserRole.CHIEF.toLowerCase() ||
+    normalizedRole.includes("chief");
+  const isCaptain =
+    normalizedRole === UserRole.CAPTAIN.toLowerCase() ||
+    normalizedRole.includes("captain");
+  const isDetective =
+    normalizedRole === UserRole.DETECTIVE.toLowerCase() ||
+    normalizedRole.includes("detective");
 
   const canSubmitToSergeant =
-    user?.main_role === UserRole.DETECTIVE &&
+    isDetective &&
     isAssignedDetective &&
     data?.status === "investigation_by_detective";
 
   const canSergeantStartInterrogation =
-    user?.main_role === UserRole.SERGEANT &&
+    normalizedRole === UserRole.SERGEANT.toLowerCase() &&
     isAssignedSergeant &&
     data?.status === "suspect_assigned";
 
   const canToggleVisibility =
-    user?.main_role === UserRole.CAPTAIN ||
-    user?.main_role === UserRole.CHIEF;
+    isCaptain || isChief;
+
+  const canUpdateCaptainInStatus =
+    !!data &&
+    !["closed", "pre_trial_preparation", "trial_held"].includes(data.status);
+
+  const canUpdateInvestigationAssignmentsInStatus =
+    !!data &&
+    [
+      "under_captain_review",
+      "investigation_by_detective",
+      "suspect_assigned",
+    ].includes(data.status);
+
+  const canAssignCaptain =
+    isChief && canUpdateCaptainInStatus;
+
+  const canAssignDetective =
+    ((isChief && canUpdateInvestigationAssignmentsInStatus) ||
+      ((isCaptain && isAssignedCaptain) &&
+        data?.status === "under_captain_review"));
+
+  const canAssignSergeant =
+    ((isChief && canUpdateInvestigationAssignmentsInStatus) ||
+      ((isCaptain && isAssignedCaptain) &&
+        data?.status === "under_captain_review"));
+
+  const canAssignPoliceOfficer =
+    isDetective &&
+    isAssignedDetective &&
+    data?.status === "investigation_by_detective";
+
+  const canAssignPatrolOfficer =
+    isDetective &&
+    isAssignedDetective &&
+    data?.status === "investigation_by_detective";
 
   const handleStatusAction = async (
     nextStatus: string,
@@ -168,6 +239,39 @@ export default function CaseDetailPage() {
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to change case visibility.";
+      message.error(msg);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openAssignmentModal = (field: AssignmentField) => {
+    setAssignmentField(field);
+    setAssignmentUserId("");
+    setAssignmentModalOpen(true);
+  };
+
+  const handleAssignmentSubmit = async () => {
+    if (!data || !assignmentField) return;
+    const parsedUserId = Number(assignmentUserId);
+    if (!parsedUserId || Number.isNaN(parsedUserId)) {
+      message.error("Please enter a valid numeric user ID.");
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      await updateCaseAssignments(data.id, {
+        [assignmentField]: parsedUserId,
+      });
+      message.success(`${ASSIGNMENT_LABELS[assignmentField]} assignment updated.`);
+      setAssignmentModalOpen(false);
+      setAssignmentUserId("");
+      setAssignmentField(null);
+      await loadData();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to update assignment.";
       message.error(msg);
     } finally {
       setActionLoading(false);
@@ -270,7 +374,12 @@ export default function CaseDetailPage() {
 
       {(canSubmitToSergeant ||
         canSergeantStartInterrogation ||
-        canToggleVisibility) && (
+        canToggleVisibility ||
+        canAssignCaptain ||
+        canAssignDetective ||
+        canAssignSergeant ||
+        canAssignPoliceOfficer ||
+        canAssignPatrolOfficer) && (
         <>
           <Divider>Case Actions</Divider>
           <Space wrap>
@@ -306,6 +415,51 @@ export default function CaseDetailPage() {
             {canToggleVisibility && (
               <Button loading={actionLoading} onClick={handleToggleVisibility}>
                 {data.is_public ? "Set Private" : "Set Public"}
+              </Button>
+            )}
+
+            {canAssignCaptain && (
+              <Button
+                loading={actionLoading}
+                onClick={() => openAssignmentModal("captain_id")}
+              >
+                Assign Captain
+              </Button>
+            )}
+
+            {canAssignDetective && (
+              <Button
+                loading={actionLoading}
+                onClick={() => openAssignmentModal("detective_id")}
+              >
+                Assign Detective
+              </Button>
+            )}
+
+            {canAssignSergeant && (
+              <Button
+                loading={actionLoading}
+                onClick={() => openAssignmentModal("sergeant_id")}
+              >
+                Assign Sergeant
+              </Button>
+            )}
+
+            {canAssignPoliceOfficer && (
+              <Button
+                loading={actionLoading}
+                onClick={() => openAssignmentModal("police_officer_id")}
+              >
+                Assign Police Officer
+              </Button>
+            )}
+
+            {canAssignPatrolOfficer && (
+              <Button
+                loading={actionLoading}
+                onClick={() => openAssignmentModal("patrol_officer_id")}
+              >
+                Assign Patrol Officer
               </Button>
             )}
           </Space>
@@ -432,6 +586,35 @@ export default function CaseDetailPage() {
           value={rejectReason}
           onChange={(event) => setRejectReason(event.target.value)}
           placeholder="Rejection reason..."
+          style={{ marginTop: 12 }}
+        />
+      </Modal>
+
+      <Modal
+        title={
+          assignmentField
+            ? `Assign ${ASSIGNMENT_LABELS[assignmentField]}`
+            : "Assign User"
+        }
+        open={assignmentModalOpen}
+        onCancel={() => {
+          setAssignmentModalOpen(false);
+          setAssignmentField(null);
+          setAssignmentUserId("");
+        }}
+        onOk={handleAssignmentSubmit}
+        okText="Assign"
+        okButtonProps={{ loading: actionLoading }}
+      >
+        <Text type="secondary">
+          Enter target user ID for{" "}
+          {assignmentField ? ASSIGNMENT_LABELS[assignmentField] : "assignment"}.
+        </Text>
+        <Input
+          inputMode="numeric"
+          value={assignmentUserId}
+          onChange={(event) => setAssignmentUserId(event.target.value)}
+          placeholder="e.g. 12"
           style={{ marginTop: 12 }}
         />
       </Modal>
