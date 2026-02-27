@@ -2,9 +2,27 @@ from django.utils import timezone
 from django.db.models.signals import pre_save, post_save
 from django.dispatch import receiver
 from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.contrib.auth import get_user_model
 
 from .models import Interrogation
 from apps.cases.models import BaseCase, Suspect
+from apps.trials.models import Trial
+
+
+def _pick_random_judge():
+    """
+    Pick a random active user who is a Judge by main role or group membership.
+    Returns None if no judge is available.
+    """
+    User = get_user_model()
+    return (
+        User.objects.filter(is_active=True)
+        .filter(Q(main_role__name__iexact="Judge") | Q(groups__name__iexact="Judge"))
+        .distinct()
+        .order_by("?")
+        .first()
+    )
 
 
 def _get_case_suspect_record(interrogation: Interrogation):
@@ -32,9 +50,10 @@ def move_to_captain_review_when_both_scores_exist(sender, instance, **kwargs):
     scores have been submitted.
     """
     if (
+        instance.status == Interrogation.Status.PENDING
+        and
         instance.detective_score is not None
         and instance.sergeant_score is not None
-        and instance.status != Interrogation.Status.CAPTAIN_REVIEW
     ):
         sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.CAPTAIN_REVIEW)
 
@@ -63,6 +82,15 @@ def move_to_approved_after_chief_approval(sender, instance, **kwargs):
         and instance.status == Interrogation.Status.CHIEF_REVIEW
     ):
         sender.objects.filter(pk=instance.pk).update(status=Interrogation.Status.APPROVED)
+        judge = _pick_random_judge()
+        trial, created = Trial.objects.get_or_create(
+            case_id=instance.case_id,
+            defaults={"judge": judge},
+        )
+        # If trial exists without judge, assign one when available.
+        if not created and trial.judge_id is None and judge:
+            trial.judge = judge
+            trial.save(update_fields=["judge", "updated_at"])
         suspect_obj = _get_case_suspect_record(instance)
         _transition_suspect_if_needed(suspect_obj, Suspect.Status.PRE_TRIAL)
 
