@@ -420,7 +420,7 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         # Sergeant approving suspects for review
         elif (
             current_status == BaseCase.Status.SUSPECT_ASSIGNED
-            and new_status == BaseCase.Status.REVIEW
+            and new_status == BaseCase.Status.ARREST_AND_INTERROGATION
         ):
             is_sergeant = IsSergeant().has_permission(self.request, self)
             if not (is_sergeant and case.sergeant_id == user.id):
@@ -428,20 +428,9 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
                     "Only the assigned sergeant can approve suspects for review."
                 )
 
-        # Sergeant approving for arrest and interrogation
-        elif (
-            current_status == BaseCase.Status.REVIEW
-            and new_status == BaseCase.Status.ARREST_AND_INTERROGATION
-        ):
-            is_sergeant = IsSergeant().has_permission(self.request, self)
-            if not (is_sergeant and case.sergeant_id == user.id):
-                raise PermissionDenied(
-                    "Only the assigned sergeant can approve for arrest and interrogation."
-                )
-
         # Sergeant rejecting the case (back to detective investigation)
         elif (
-            current_status in [BaseCase.Status.SUSPECT_ASSIGNED, BaseCase.Status.REVIEW]
+            current_status in [BaseCase.Status.SUSPECT_ASSIGNED]
             and new_status == BaseCase.Status.INVESTIGATION_BY_DETECTIVE
         ):
             is_sergeant = IsSergeant().has_permission(self.request, self)

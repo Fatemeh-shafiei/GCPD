@@ -129,24 +129,16 @@ class CaseStatusUpdateSerializer(serializers.ModelSerializer):
 
         # Sergeant approving suspects for review
         elif (case.status == case.Status.SUSPECT_ASSIGNED and
-              new_status == case.Status.REVIEW):
+              new_status == case.Status.ARREST_AND_INTERROGATION):
 
             if rejection_reason:
                 raise serializers.ValidationError(
                     "There is no need to give a reason when approving for review"
                 )
 
-        # Sergeant approving for arrest and interrogation
-        elif (case.status == case.Status.REVIEW and
-              new_status == case.Status.ARREST_AND_INTERROGATION):
-
-            if rejection_reason:
-                raise serializers.ValidationError(
-                    "There is no need to give a reason when approving for arrest"
-                )
 
         # Sergeant rejecting entire case (from suspect_assigned or review)
-        elif (case.status in [case.Status.SUSPECT_ASSIGNED, case.Status.REVIEW] and
+        elif (case.status in [case.Status.SUSPECT_ASSIGNED] and
               new_status == case.Status.INVESTIGATION_BY_DETECTIVE):
 
             if not rejection_reason:
@@ -179,10 +171,6 @@ class CaseStatusUpdateSerializer(serializers.ModelSerializer):
                         suspect.transition_to(Suspect.Status.UNDER_SERGEANT_REVIEW)
                 except Exception as e:
                     print(f"Error transitioning suspect {suspect.id}: {e}")
-
-        elif new_status == instance.Status.REVIEW:
-            # Sergeant is reviewing - suspects stay in UNDER_SERGEANT_REVIEW
-            pass
 
         elif new_status == instance.Status.ARREST_AND_INTERROGATION:
             # All suspects go to WANTED status for arrest

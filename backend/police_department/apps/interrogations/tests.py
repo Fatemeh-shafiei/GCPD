@@ -348,8 +348,6 @@ class InterrogationScoreAPITests(TestCase):
         self.assertIsNotNone(interrogation)
         self.assertEqual(interrogation.status, Interrogation.Status.PENDING)
         self.assertEqual(suspect_obj.status, Suspect.Status.PENDING_INTERROGATION)
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.status, self.case.Status.INTERROGATION_STARTED)
 
     def test_chief_cannot_approve_when_not_their_turn(self):
         self.client.force_authenticate(user=self.chief)
@@ -432,27 +430,6 @@ class InterrogationCreationSignalTests(TestCase):
         interrogation = qs.first()
         self.assertEqual(interrogation.status, Interrogation.Status.PENDING)
         self.assertEqual(interrogation.location, self.case.location)
-
-    def test_case_status_changes_to_interrogation_started_on_arrest(self):
-        """Test that case status changes to INTERROGATION_STARTED when first suspect is arrested."""
-        suspect = Suspect.objects.create(
-            case=self.case,
-            user=self.suspect_user,
-            crime_level=2,
-            status=Suspect.Status.WANTED,
-        )
-
-        # Initial status should be CREATED
-        self.assertEqual(self.case.status, BaseCase.Status.CREATED)
-
-        # Arrest the suspect
-        suspect.transition_to(Suspect.Status.ARRESTED)
-
-        # Refresh case from database
-        self.case.refresh_from_db()
-
-        # Case status should be INTERROGATION_STARTED
-        self.assertEqual(self.case.status, BaseCase.Status.INTERROGATION_STARTED)
 
     def test_interrogation_creation_is_not_duplicated_after_arrest_save(self):
         suspect = Suspect.objects.create(

@@ -245,29 +245,6 @@ class SergeantStatusUpdateTest(TestCase):
         self.client.force_authenticate(user=self.sergeant)
 
         data = {
-            'status': ComplaintCase.Status.REVIEW
-        }
-
-        response = self.client.patch(
-            f'/api/cases/{self.case.id}/update/',
-            data,
-            format='json'
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.status, ComplaintCase.Status.REVIEW)
-
-    def test_sergeant_can_approve_for_arrest_and_interrogation(self):
-        """Test sergeant can approve for arrest and interrogation"""
-        # First move to REVIEW status
-        self.case.status = ComplaintCase.Status.REVIEW
-        self.case.save()
-
-        self.client.force_authenticate(user=self.sergeant)
-
-        data = {
             'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
 
@@ -307,7 +284,7 @@ class SergeantStatusUpdateTest(TestCase):
         self.client.force_authenticate(user=self.other_sergeant)
 
         data = {
-            'status': ComplaintCase.Status.REVIEW
+            'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
 
         response = self.client.patch(
@@ -323,7 +300,7 @@ class SergeantStatusUpdateTest(TestCase):
         self.client.force_authenticate(user=self.detective)
 
         data = {
-            'status': ComplaintCase.Status.REVIEW
+            'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
 
         response = self.client.patch(

@@ -4,6 +4,8 @@ from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from rest_framework.test import APIClient
+from django.core.management import call_command
 
 from apps.evidence.models import (
     Evidence,
@@ -25,6 +27,16 @@ class EvidenceModelTests(TestCase):
     """Tests for the Evidence model and its subclasses."""
 
     def setUp(self):
+        """Initial setup for each test - create users with different roles"""
+        self.client = APIClient()
+        
+        # Bootstrap roles
+        call_command('bootstrap_roles')
+
+        # Get role instances
+        self.coroner_role = Role.objects.get(name='Coroner')
+        self.citizen_role = Role.objects.get(name='Citizen')
+
         self.user = User.objects.create_user(
             username='testuser',
             password='testpass',
@@ -127,8 +139,6 @@ class EvidenceModelTests(TestCase):
 
     def test_biological_evidence_assign_coroner(self):
         """Test assigning coroner to biological evidence."""
-        coroner_group = Group.objects.create(name='coroner')
-        coroner_role = Role.objects.create(name="coroner", group=coroner_group)
 
         coroner = User.objects.create_user(
             username='coroner',
@@ -136,10 +146,9 @@ class EvidenceModelTests(TestCase):
             email="coroner@example.com",
             national_id="1111111111",
             phone="09123456781",
+            main_role= self.coroner_role
         )
         # Assign coroner permission
-        coroner.user_permissions.add(Permission.objects.get(codename='coroner_view_evidence'))
-
         bio = Biological.objects.create(
             case=self.case,
             title="DNA Sample",
@@ -158,6 +167,7 @@ class EvidenceModelTests(TestCase):
             email="coroner@example.com",
             national_id="1111111111",
             phone="09123456781",
+            main_role=self.citizen_role,
         )
         
         bio = Biological.objects.create(

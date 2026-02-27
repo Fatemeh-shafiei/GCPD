@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from drf_spectacular.utils import extend_schema_field
-from .models import Payment, PaymentVerification, PaymentType, PaymentGateway, PaymentStatus
+from .models import Payment, PaymentVerification, PaymentType, PaymentStatus
 
 
 class PaymentCreateSerializer(serializers.ModelSerializer):
@@ -11,14 +11,13 @@ class PaymentCreateSerializer(serializers.ModelSerializer):
     Note: Reward payments are handled separately in the rewards app.
     """
     payment_type = serializers.ChoiceField(choices=PaymentType.choices)
-    gateway = serializers.ChoiceField(choices=PaymentGateway.choices, required=False)
     callback_url = serializers.URLField(required=False)
 
     class Meta:
         model = Payment
         fields = [
-            'suspect', 'payment_type', 'amount',
-            'description', 'gateway', 'callback_url'
+            'user', 'suspect', 'payment_type', 'amount', 'status', 
+            'description', 'callback_url', 'authority'
         ]
 
     def validate_amount(self, value):
@@ -43,11 +42,11 @@ class PaymentCreateSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
-        # Set default callback URL if not provided
-        if 'callback_url' not in validated_data:
-            validated_data['callback_url'] = self.context.get(
-                'request', None
-            ).build_absolute_uri('/api/payments/callback/') if self.context.get('request') else "http://localhost:3000/payment/callback"
+        # # Set default callback URL if not provided
+        # if 'callback_url' not in validated_data:
+        #     validated_data['callback_url'] = self.context.get(
+        #         'request', None
+        #     ).build_absolute_uri('/api/payments/callback/') if self.context.get('request') else "http://localhost:8000/payment/callback"
 
         return super().create(validated_data)
 
@@ -74,9 +73,9 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            'id', 'payment_id', 'suspect', 'payment_type',
+            'id', 'payment_id','user', 'suspect', 'payment_type',
             'payment_type_display', 'amount', 'description',
-            'gateway', 'gateway_display', 'authority', 'ref_id',
+            'gateway_display', 'authority', 'ref_id',
             'status', 'status_display', 'callback_url',
             'payment_url', 'suspect_details',
             'created_at', 'updated_at', 'paid_at'
@@ -139,7 +138,7 @@ class BailPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            'id', 'payment_id', 'suspect', 'suspect_details',
+            'id', 'payment_id', 'user', 'suspect', 'suspect_details',
             'amount', 'status', 'payment_url',
             'created_at', 'paid_at'
         ]
@@ -170,7 +169,7 @@ class FinePaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            'id', 'payment_id', 'suspect', 'suspect_details',
+            'id', 'payment_id', 'user', 'suspect', 'suspect_details',
             'amount', 'status', 'payment_url',
             'created_at', 'paid_at'
         ]

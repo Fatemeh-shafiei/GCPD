@@ -8,8 +8,6 @@ from django.utils import timezone
 from django.core.validators import FileExtensionValidator
 
 
-# TODO: cannot transition if ... is null
-
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -70,7 +68,6 @@ class BaseCase(models.Model):
         UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
         INVESTIGATION_BY_DETECTIVE = 'investigation_by_detective', 'Investigation by Detective'
         SUSPECT_ASSIGNED = 'suspect_assigned', 'Suspect Assigned'
-        REVIEW = 'review', 'Review'
         ARREST_AND_INTERROGATION = 'arrest_and_interrogation', 'Arrest and Interrogation'
         PRE_TRIAL_PREPARATION = 'pre_trial_preparation', 'Pre-trial Preparation'
         TRIAL_HELD = 'trial_held', 'Trial Held'
