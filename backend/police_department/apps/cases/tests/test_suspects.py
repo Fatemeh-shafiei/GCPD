@@ -17,7 +17,7 @@ from rest_framework import status
 from django.core.management import call_command
 
 from apps.complaints.models import Complaint
-from apps.cases.models import ComplaintCase, Suspect
+from apps.cases.models import ComplaintCase, Suspect, BaseCase
 from apps.accounts.models import Role
 
 User = get_user_model()
@@ -562,10 +562,261 @@ class SuspectListViewTest(TestCase):
     def test_suspects_sorted_by_wanted_score(self):
         """Test suspects are sorted by wanted_score descending"""
         self.client.force_authenticate(user=self.police)
-        
+
         response = self.client.get('/api/cases/suspects/')
-        
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        
+
         scores = [s['wanted_score'] for s in response.data]
         self.assertEqual(scores, sorted(scores, reverse=True))
+
+
+class SuspectArrestTest(TestCase):
+    """Test arresting suspects by police/patrol officers"""
+
+    def setUp(self):
+        self.client = APIClient()
+        call_command('bootstrap_roles')
+
+        # Get roles
+        police_officer_role = Role.objects.get(name='Police Officer')
+        patrol_officer_role = Role.objects.get(name='Patrol Officer')
+        detective_role = Role.objects.get(name='Detective')
+        sergeant_role = Role.objects.get(name='Sergeant')
+        citizen_role = Role.objects.get(name='Citizen')
+
+        # Police officer
+        self.police_officer = User.objects.create_user(
+            username='police_officer',
+            email='police@test.com',
+            password='test123',
+            phone='09111111111',
+            national_id='1111111111',
+            main_role=police_officer_role
+        )
+
+        # Patrol officer
+        self.patrol_officer = User.objects.create_user(
+            username='patrol_officer',
+            email='patrol@test.com',
+            password='test123',
+            phone='09222222222',
+            national_id='2222222222',
+            main_role=patrol_officer_role
+        )
+
+        # Another police officer (not assigned to case)
+        self.other_police = User.objects.create_user(
+            username='other_police',
+            email='other@test.com',
+            password='test123',
+            phone='09333333333',
+            national_id='3333333333',
+            main_role=police_officer_role
+        )
+
+        # Detective
+        self.detective = User.objects.create_user(
+            username='detective',
+            email='detective@test.com',
+            password='test123',
+            phone='09444444444',
+            national_id='4444444444',
+            main_role=detective_role
+        )
+
+        # Suspect user
+        self.suspect_user = User.objects.create_user(
+            username='suspect_user',
+            email='suspect@test.com',
+            password='test123',
+            phone='09555555555',
+            national_id='5555555555',
+            main_role=citizen_role
+        )
+
+        # Create submitter
+        submitter = User.objects.create_user(
+            username='submitter',
+            email='submitter@test.com',
+            password='test123',
+            phone='09666666666',
+            national_id='6666666666',
+            main_role=citizen_role
+        )
+
+        # Create complaint
+        complaint = Complaint.objects.create(
+            submitter=submitter,
+            text='Test complaint',
+            location='Tehran',
+            occurred_at=timezone.now(),
+            status=Complaint.Status.CASE_CREATED
+        )
+
+        # Create case
+        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case.detective = self.detective
+        self.case.police_officer = self.police_officer
+        self.case.patrol_officer = self.patrol_officer
+        self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
+        self.case.save()
+
+        # Create suspect in WANTED status
+        self.suspect_wanted = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.WANTED
+        )
+
+        # Create suspect in INTENSE_WANTED status
+        self.suspect_intense = Suspect.objects.create(
+            case=self.case,
+            user=User.objects.create_user(
+                username='suspect_intense',
+                email='intense@test.com',
+                password='test123',
+                phone='09777777777',
+                national_id='7777777777',
+                main_role=citizen_role
+            ),
+            crime_level=3,
+            status=Suspect.Status.INTENSE_WANTED
+        )
+
+        # Create suspect in wrong status (UNDER_DETECTIVE_INVESTIGATION)
+        self.suspect_wrong_status = Suspect.objects.create(
+            case=self.case,
+            user=User.objects.create_user(
+                username='suspect_wrong',
+                email='wrong@test.com',
+                password='test123',
+                phone='09888888888',
+                national_id='8888888888',
+                main_role=citizen_role
+            ),
+            crime_level=1,
+            status=Suspect.Status.UNDER_DETECTIVE_INVESTIGATION
+        )
+
+    def test_police_officer_can_arrest_wanted_suspect(self):
+        """Test police officer can arrest suspect in WANTED status"""
+        self.client.force_authenticate(user=self.police_officer)
+
+        data = {
+            'notes': 'Suspect arrested at downtown location'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.suspect_wanted.refresh_from_db()
+        self.assertEqual(self.suspect_wanted.status, Suspect.Status.ARRESTED)
+        self.assertIsNotNone(self.suspect_wanted.arrest_date)
+
+    def test_patrol_officer_can_arrest_intense_wanted_suspect(self):
+        """Test patrol officer can arrest suspect in INTENSE_WANTED status"""
+        self.client.force_authenticate(user=self.patrol_officer)
+
+        data = {
+            'notes': 'Arrested after pursuit'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_intense.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.suspect_intense.refresh_from_db()
+        self.assertEqual(self.suspect_intense.status, Suspect.Status.ARRESTED)
+
+    def test_police_officer_can_arrest_without_notes(self):
+        """Test police officer can arrest without providing notes"""
+        self.client.force_authenticate(user=self.police_officer)
+
+        data = {}
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.suspect_wanted.refresh_from_db()
+        self.assertEqual(self.suspect_wanted.status, Suspect.Status.ARRESTED)
+
+    def test_cannot_arrest_suspect_in_wrong_status(self):
+        """Test cannot arrest suspect not in WANTED or INTENSE_WANTED status"""
+        self.client.force_authenticate(user=self.police_officer)
+
+        data = {
+            'notes': 'Trying to arrest'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wrong_status.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.suspect_wrong_status.refresh_from_db()
+        self.assertNotEqual(self.suspect_wrong_status.status, Suspect.Status.ARRESTED)
+
+    def test_other_police_officer_cannot_arrest(self):
+        """Test police officer not assigned to case cannot arrest"""
+        self.client.force_authenticate(user=self.other_police)
+
+        data = {
+            'notes': 'Unauthorized arrest attempt'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_detective_cannot_arrest_suspect(self):
+        """Test detective cannot use arrest endpoint (only police/patrol officers)"""
+        self.client.force_authenticate(user=self.detective)
+
+        data = {
+            'notes': 'Detective arrest attempt'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_case_status_changes_to_interrogation_started_on_arrest(self):
+        """Test case status changes to INTERROGATION_STARTED when suspect is arrested"""
+        self.client.force_authenticate(user=self.police_officer)
+
+        data = {
+            'notes': 'Arrest test'
+        }
+
+        response = self.client.patch(
+            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
+            data,
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, BaseCase.Status.INTERROGATION_STARTED)
