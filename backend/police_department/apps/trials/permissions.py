@@ -45,3 +45,27 @@ class CanViewOwnTrials(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return _is_judge(user) and _has_trial_dossier_perm(user)
+
+
+class CanDecideTrialResult(BasePermission):
+    """
+    Judge trial-decision access.
+
+    Requirements:
+    - authenticated user in Judge group
+    - role permission: `trials.decide_trial`
+    - object-level: user must be assigned judge of the trial
+    """
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            _is_judge(user)
+            and user
+            and user.is_authenticated
+            and getattr(user, "main_role", None)
+            and user.main_role.has_perm("trials.decide_trial")
+        )
+
+    def has_object_permission(self, request, view, obj):
+        return bool(obj and obj.judge_id == request.user.id)

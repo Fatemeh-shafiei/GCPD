@@ -121,15 +121,42 @@ class TrialDecisionFlowSerializer(serializers.ModelSerializer):
             "trial_id",
             "suspect",
             "verdict",
-            "sentence_months",
-            "fine_amount",
-            "notes",
+            "title",
+            "description",
             "decided_by",
             "decided_at",
             "created_at",
             "updated_at",
         ]
 
+
+class TrialResultUpsertSerializer(serializers.Serializer):
+    """
+    Judge payload for recording one suspect result in a trial.
+
+    This endpoint is one-decision-per-request.
+    """
+
+    suspect_id = serializers.IntegerField(required=True)
+    verdict = serializers.ChoiceField(choices=TrialDecision.Verdict.choices, required=True)
+    title = serializers.CharField(required=True, max_length=200)
+    description = serializers.CharField(required=True, allow_blank=False)
+
+    def validate(self, attrs):
+        trial = self.context["trial"]
+
+        if trial.status in [Trial.Status.CANCELLED, Trial.Status.COMPLETED]:
+            raise serializers.ValidationError(
+                "Cannot record a trial result when trial is cancelled or completed."
+            )
+
+        suspect_id = attrs["suspect_id"]
+        suspect = trial.case.suspects.filter(pk=suspect_id).select_related("user").first()
+        if not suspect:
+            raise serializers.ValidationError({"suspect_id": "Suspect does not belong to this trial's case."})
+
+        attrs["suspect"] = suspect
+        return attrs
 
 class TrialFlowSummarySerializer(serializers.Serializer):
     case_status_history = serializers.ListField(child=serializers.JSONField())

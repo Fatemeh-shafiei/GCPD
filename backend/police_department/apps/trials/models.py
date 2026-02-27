@@ -151,8 +151,9 @@ class TrialDecision(models.Model):
     )
     verdict = models.CharField(max_length=16, choices=Verdict.choices, db_index=True)
 
+    title = models.CharField(max_length=200, blank=True, default="")
+    description = models.TextField(blank=True, default="")
     sentence_months = models.PositiveIntegerField(null=True, blank=True)
-    fine_amount = models.DecimalField(max_digits=14, decimal_places=0, null=True, blank=True)
     notes = models.TextField(blank=True, default="")
 
     decided_by = models.ForeignKey(
@@ -183,8 +184,8 @@ class TrialDecision(models.Model):
         if self.trial_id and self.suspect_id and self.trial.case_id != self.suspect.case_id:
             raise ValidationError({"suspect": "Suspect must belong to the same case as the trial."})
 
-        if self.verdict == self.Verdict.ACQUITTED and (self.sentence_months or self.fine_amount):
-            raise ValidationError("Acquitted verdict cannot include sentence or fine.")
+        if self.verdict == self.Verdict.ACQUITTED and self.sentence_months:
+            raise ValidationError("Acquitted verdict cannot include sentence.")
 
     def save(self, *args, **kwargs):
         if not self.decided_at:
