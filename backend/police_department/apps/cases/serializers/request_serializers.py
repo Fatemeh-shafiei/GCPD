@@ -88,10 +88,14 @@ class ComplainantRequestCreateSerializer(serializers.ModelSerializer):
         case_id = self.context.get('case_id')
         user = self.context['request'].user
         
+        # Get assigned_cadet from context or validated_data
+        assigned_cadet = self.context.get('assigned_cadet')
+        
         return ComplainantRequest.objects.create(
             case_id=case_id,
             requester=user,
-            reason=validated_data['reason']
+            reason=validated_data['reason'],
+            assigned_cadet=assigned_cadet
         )
 
 

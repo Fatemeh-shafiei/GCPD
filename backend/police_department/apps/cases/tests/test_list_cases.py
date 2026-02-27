@@ -194,7 +194,7 @@ class MyComplainantCaseListViewTest(TestCase):
     def test_complainant_sees_own_cases(self):
         """Test complainant can see cases they are involved in"""
         self.client.force_authenticate(user=self.complainant)
-        response = self.client.get('/api/cases/my-complainant-cases/')
+        response = self.client.get('/api/cases/my-as-complainant/')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         case_ids = [case['id'] for case in response.data]
