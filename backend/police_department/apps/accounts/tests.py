@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.urls import reverse
+from django.db import models
 from rest_framework import status
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
@@ -15,6 +16,7 @@ class UserCreateViewTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        Role.objects.get_or_create(name="Citizen")
         self.url = reverse("user-register")
         self.valid_user_data = {
             "username": "testuser",
@@ -299,6 +301,9 @@ class DashboardStatsTests(TestCase):
         self.citizen_role = Role.objects.create(name="Citizen")
         self.police_officer_role = Role.objects.create(name="Police Officer")
         self.patrol_officer_role = Role.objects.create(name="Patrol Officer")
+        self.sergeant_role = Role.objects.create(name="Sergeant")
+        self.captain_role = Role.objects.create(name="Captain")
+        self.chief_role = Role.objects.create(name="Chief")
 
         self.user = User.objects.create_user(
             username="stats_user",
@@ -397,6 +402,30 @@ class DashboardStatsTests(TestCase):
             national_id="9000000008",
             main_role=self.police_officer_role,
         )
+        User.objects.create_user(
+            username="sergeant_1",
+            email="sergeant_1@example.com",
+            password="SecurePass123!",
+            phone="09125550120",
+            national_id="9000000010",
+            main_role=self.sergeant_role,
+        )
+        User.objects.create_user(
+            username="captain_1",
+            email="captain_1@example.com",
+            password="SecurePass123!",
+            phone="09125550121",
+            national_id="9000000011",
+            main_role=self.captain_role,
+        )
+        User.objects.create_user(
+            username="chief_1",
+            email="chief_1@example.com",
+            password="SecurePass123!",
+            phone="09125550122",
+            national_id="9000000012",
+            main_role=self.chief_role,
+        )
         patrol = User.objects.create_user(
             username="officer_2",
             email="officer_2@example.com",
@@ -410,9 +439,13 @@ class DashboardStatsTests(TestCase):
 
         response = self.client.get(reverse("stats-active-officers"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        expected = User.objects.filter(
-            is_active=True,
-            main_role__name__icontains="officer",
+        expected = User.objects.filter(is_active=True).filter(
+            (
+                models.Q(main_role__name__icontains="officer")
+                | models.Q(main_role__name__iexact="sergeant")
+                | models.Q(main_role__name__iexact="captain")
+                | models.Q(main_role__name__iexact="chief")
+            )
         ).count()
         self.assertEqual(response.data["count"], expected)
 
