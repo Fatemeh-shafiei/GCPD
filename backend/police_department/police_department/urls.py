@@ -30,6 +30,7 @@ urlpatterns = [
     path('api/interrogations/', include('apps.interrogations.urls')),
     path('api/trials/', include('apps.trials.urls')),
     path('api/rewards/', include('apps.rewards.urls')),
+    path('api/payments/', include('apps.payments.urls', namespace='payments')),
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
