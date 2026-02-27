@@ -6,8 +6,6 @@ from .views import (
     PaymentCallbackView,
     BailPaymentListView,
     FinePaymentListView,
-    RewardPaymentListView,
-    PaymentVerificationView,
     PaymentStatisticsView,
 )
 
@@ -25,10 +23,6 @@ urlpatterns = [
     # Payment by type
     path("bail/", BailPaymentListView.as_view(), name="bail-payment-list"),
     path("fine/", FinePaymentListView.as_view(), name="fine-payment-list"),
-    path("reward/", RewardPaymentListView.as_view(), name="reward-payment-list"),
-    
-    # Payment verification (for rewards)
-    path("verify/", PaymentVerificationView.as_view(), name="payment-verify"),
     
     # Payment statistics
     path("stats/", PaymentStatisticsView.as_view(), name="payment-stats"),
