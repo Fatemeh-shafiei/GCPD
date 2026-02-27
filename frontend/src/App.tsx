@@ -34,12 +34,12 @@ function App() {
   useEffect(() => {
     const bootstrapAuth = async () => {
       if (!refreshToken) {
+        logout()
         return;
       }
-
-      let nextAccessToken = accessToken;
-
+      
       try {
+        let nextAccessToken = accessToken;
         if (!nextAccessToken) {
           const { access } = await refreshAccessToken();
           nextAccessToken = access;
