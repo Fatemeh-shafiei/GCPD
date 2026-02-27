@@ -159,6 +159,16 @@ class CanMarkSuspectArrested(permissions.BasePermission):
         return request.user.main_role.has_perm('cases.mark_suspect_arrested')
 
 
+class CanArrestSuspect(permissions.BasePermission):
+    """
+    Can arrest a suspect (police officer or patrol officer assigned to the case).
+    Only for suspects in WANTED or INTENSE_WANTED status.
+    """
+    def has_permission(self, request, view):
+        return (request.user.main_role.has_perm('cases.can_be_police_officer') or
+                request.user.main_role.has_perm('cases.can_be_patrol_officer'))
+
+
 # ========== View Permissions (All Police) ==========
 
 class ViewCaseHistory(permissions.BasePermission):
