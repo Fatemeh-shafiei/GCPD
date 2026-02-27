@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from apps.accounts.models import Role
 from apps.cases.models import BaseCase, Suspect
-from apps.rewards.models import Report, Reward
 from .models import Payment, PaymentType, PaymentGateway, PaymentStatus
 
 User = get_user_model()
@@ -91,22 +90,9 @@ class PaymentModelTests(TestCase):
             payment_type=PaymentType.BAIL,
             amount=-100
         )
-        
+
         with self.assertRaises(Exception):
             payment.full_clean()
-    
-    def test_reward_payment_requires_user(self):
-        """Test reward payment must be linked to user."""
-        payment = Payment(
-            user=self.user,
-            payment_type=PaymentType.REWARD,
-            amount=10000000
-        )
-        payment.save()
-        
-        self.assertEqual(payment.payment_type, PaymentType.REWARD)
-        self.assertEqual(payment.user, self.user)
-        self.assertIsNone(payment.suspect)
 
 
 class PaymentAPITests(TestCase):
@@ -188,7 +174,7 @@ class PaymentAPITests(TestCase):
     def test_list_payments_admin(self):
         """Test admin can list all payments."""
         self.client.force_authenticate(user=self.admin)
-        
+
         # Create some payments
         Payment.objects.create(
             suspect=self.suspect,
@@ -196,13 +182,13 @@ class PaymentAPITests(TestCase):
             amount=50000000
         )
         Payment.objects.create(
-            user=self.user,
-            payment_type=PaymentType.REWARD,
+            suspect=self.suspect,
+            payment_type=PaymentType.FINE,
             amount=10000000
         )
-        
+
         response = self.client.get(reverse('payments:payment-list'))
-        
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 2)
     
@@ -425,99 +411,5 @@ class PaymentGatewayIntegrationTests(TestCase):
         
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         authority = create_response.data['authority']
-        
+
         self.assertTrue(authority.startswith('IDP'))
-
-
-class RewardPaymentVerificationTests(TestCase):
-    """Test reward payment verification by national ID and code."""
-    
-    def setUp(self):
-        self.client = APIClient()
-        
-        self.admin_role = Role.objects.create(name='Police Chief')
-        self.admin = User.objects.create_superuser(
-            username='chief',
-            email='chief@example.com',
-            password='chiefpass123',
-            national_id='0123456789',
-            phone='09123456780'
-        )
-        self.admin.main_role = self.admin_role
-        self.admin.save()
-        
-        self.informant = User.objects.create_user(
-            username='informant',
-            email='informant@example.com',
-            password='infopass123',
-            national_id='1234567890',
-            phone='09123456789'
-        )
-        self.informant_role = Role.objects.create(name='Citizen')
-        self.informant.main_role = self.informant_role
-        self.informant.save()
-        
-        # Create reward and payment
-        self.report = Report.objects.create(
-            informant=self.informant,
-            status=Report.Status.APPROVED,
-            description='Test report'
-        )
-        
-        self.reward = Reward.objects.create(
-            report=self.report,
-            amount=20000000,
-            reward_code='REWARD123456'
-        )
-        
-        self.payment = Payment.objects.create(
-            user=self.informant,
-            payment_type=PaymentType.REWARD,
-            amount=20000000,
-            status=PaymentStatus.PAID
-        )
-    
-    def test_verify_reward_payment_success(self):
-        """Test successful reward verification."""
-        self.client.force_authenticate(user=self.admin)
-        
-        response = self.client.get(
-            reverse('payments:payment-verify'),
-            {
-                'national_id': '1234567890',
-                'reward_code': 'REWARD123456'
-            }
-        )
-        
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['payment_type'], 'reward')
-        self.assertEqual(response.data['amount'], 20000000)
-        self.assertEqual(response.data['status'], 'paid')
-    
-    def test_verify_reward_payment_invalid_code(self):
-        """Test reward verification with invalid code."""
-        self.client.force_authenticate(user=self.admin)
-        
-        response = self.client.get(
-            reverse('payments:payment-verify'),
-            {
-                'national_id': '1234567890',
-                'reward_code': 'INVALIDCODE'
-            }
-        )
-        
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-    
-    def test_verify_reward_payment_invalid_national_id(self):
-        """Test reward verification with invalid national ID."""
-        self.client.force_authenticate(user=self.admin)
-        
-        response = self.client.get(
-            reverse('payments:payment-verify'),
-            {
-                'national_id': '9999999999',
-                'reward_code': 'REWARD123456'
-            }
-        )
-        
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

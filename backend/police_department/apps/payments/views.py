@@ -14,7 +14,6 @@ from .serializers import (
     PaymentCallbackSerializer,
     BailPaymentSerializer,
     FinePaymentSerializer,
-    RewardPaymentSerializer,
     PaymentVerificationSerializer,
 )
 from apps.accounts.permissions import HasPerm
@@ -24,13 +23,14 @@ from apps.accounts.permissions import HasPerm
     tags=["payments"],
     summary="Create Payment",
     description="""
-    Create a new payment for bail, fine, or reward.
+    Create a new payment for bail or fine.
     
     - **Bail**: For suspects awaiting trial (levels 2 & 3 crimes)
     - **Fine**: For convicted suspects (level 3 crimes)
-    - **Reward**: For informants who provided useful information
     
-    After creation, the payment will have an `authority` code and `payment_url` 
+    Note: Reward payments are handled separately in the rewards app.
+    
+    After creation, the payment will have an `authority` code and `payment_url`
     that can be used to redirect the user to the payment gateway.
     """,
     request=PaymentCreateSerializer,
@@ -77,13 +77,14 @@ from apps.accounts.permissions import HasPerm
             }
         ),
         OpenApiExample(
-            "Reward Payment Request",
+            "Fine Payment Request",
             request_only=True,
             value={
-                "user": 5,
-                "payment_type": "reward",
-                "amount": 20000000,
-                "description": "Reward for providing information about suspect #3",
+                "suspect": 1,
+                "payment_type": "fine",
+                "amount": 10000000,
+                "description": "Fine for convicted suspect in case #1",
+                "gateway": "zarinpal",
             }
         ),
         OpenApiExample(
@@ -349,140 +350,18 @@ class FinePaymentListView(generics.ListAPIView):
     """
     serializer_class = FinePaymentSerializer
     permission_classes = [IsAuthenticated, HasPerm("payments.manage_payment")]
-    
+
     def get_queryset(self):
         qs = Payment.objects.filter(
             payment_type=PaymentType.FINE
         ).select_related('suspect', 'suspect__user', 'suspect__case')
-        
+
         # Filter by suspect if provided
         suspect_id = self.request.query_params.get('suspect_id')
         if suspect_id:
             qs = qs.filter(suspect_id=suspect_id)
-        
+
         return qs.order_by('-created_at')
-
-
-class RewardPaymentListView(generics.ListAPIView):
-    """
-    List reward payments for informants.
-    
-    Permission: Requires 'payments.manage_payment' permission.
-    """
-    serializer_class = RewardPaymentSerializer
-    permission_classes = [IsAuthenticated, HasPerm("payments.manage_payment")]
-    
-    def get_queryset(self):
-        qs = Payment.objects.filter(
-            payment_type=PaymentType.REWARD
-        ).select_related('user')
-        
-        # Filter by user if provided
-        user_id = self.request.query_params.get('user_id')
-        if user_id:
-            qs = qs.filter(user_id=user_id)
-        
-        return qs.order_by('-created_at')
-
-
-class PaymentVerificationView(APIView):
-    """
-    Verify payment status by national ID and reward code (for rewards).
-    
-    This endpoint allows police officers to verify reward payments
-    by entering the informant's national ID and the unique reward code.
-    """
-    permission_classes = [IsAuthenticated, HasPerm("payments.manage_payment")]
-    
-    @extend_schema(
-        tags=["payments"],
-        summary="Verify Reward Payment",
-        description="""
-        Verify a reward payment using informant's national ID and reward code.
-        
-        This is used by police officers to validate reward claims.
-        """,
-        parameters=[
-            OpenApiParameter(
-                name='national_id',
-                type=str,
-                location=OpenApiParameter.QUERY,
-                description="Informant's national ID (10 digits)",
-                required=True,
-            ),
-            OpenApiParameter(
-                name='reward_code',
-                type=str,
-                location=OpenApiParameter.QUERY,
-                description="Unique reward code from reward system",
-                required=True,
-            ),
-        ],
-        responses={
-            200: PaymentSerializer,
-            404: {"type": "object", "properties": {"detail": {"type": "string"}}},
-        },
-        examples=[
-            OpenApiExample(
-                "Valid Verification",
-                value={
-                    "id": 1,
-                    "payment_id": "550e8400-e29b-41d4-a716-446655440000",
-                    "user": 5,
-                    "payment_type": "reward",
-                    "amount": 20000000,
-                    "status": "paid",
-                    "paid_at": "2025-02-27T10:05:00Z",
-                }
-            ),
-            OpenApiExample(
-                "Invalid Code Response",
-                value={
-                    "detail": "No reward payment found with the provided national ID and code."
-                }
-            ),
-        ],
-    )
-    def get(self, request):
-        national_id = request.query_params.get('national_id')
-        reward_code = request.query_params.get('reward_code')
-        
-        if not national_id or not reward_code:
-            return Response(
-                {"detail": "Both national_id and reward_code are required."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Find user by national ID
-        from apps.accounts.models import User
-        user = get_object_or_404(User, national_id=national_id)
-        
-        # Find reward payment for this user with matching reward code
-        from apps.rewards.models import Reward
-        try:
-            reward = Reward.objects.get(
-                reward_code=reward_code,
-                report__informant=user
-            )
-        except Reward.DoesNotExist:
-            return Response(
-                {"detail": "No reward payment found with the provided national ID and code."},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        
-        # Find associated payment
-        try:
-            payment = Payment.objects.get(
-                user=user,
-                payment_type=PaymentType.REWARD,
-                amount=reward.amount
-            )
-            return Response(PaymentSerializer(payment).data)
-        except Payment.DoesNotExist:
-            return Response(
-                {"detail": "Payment not found for this reward. The reward may not have been paid yet."},
-                status=status.HTTP_404_NOT_FOUND
-            )
 
 
 class PaymentStatisticsView(APIView):
