@@ -100,6 +100,8 @@ RBAC = {
             "cases.approve_crime_scene",
             "cases.view_suspects",
             "cases.view_suspect_history",
+            "trials.view_trial_dossier",
+            "trials.decide_trial",
         ],
     },
     "Chief": {
