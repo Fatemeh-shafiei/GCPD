@@ -12,6 +12,7 @@ import {
   Divider,
   Tag,
   Space,
+  Grid,
 } from "antd";
 import { FileTextOutlined, PlusOutlined, CloseOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -19,9 +20,11 @@ import { createComplaint } from "../../lib/api";
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
+const { useBreakpoint } = Grid;
 
 export default function FileComplaintPage() {
   const navigate = useNavigate();
+  const screens = useBreakpoint();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,15 +88,28 @@ export default function FileComplaintPage() {
               <Text>
                 Complaint ID: <strong>#{success.id}</strong>
               </Text>
-              <Button
-                type="primary"
-                onClick={() => navigate(`complaints/${success.id}`)}
+              <Space
+                wrap
+                style={{ width: "100%" }}
+                size={screens.md ? "middle" : "small"}
               >
-                View Status
-              </Button>
-              <Button onClick={() => { setSuccess(null); form.resetFields(); }}>
-                File Another Complaint
-              </Button>
+                <Button
+                  type="primary"
+                  block={!screens.md}
+                  onClick={() => navigate(`/dashboard/complaints/${success.id}`)}
+                >
+                  View Status
+                </Button>
+                <Button
+                  block={!screens.md}
+                  onClick={() => {
+                    setSuccess(null);
+                    form.resetFields();
+                  }}
+                >
+                  File Another Complaint
+                </Button>
+              </Space>
             </Space>
           }
         />
