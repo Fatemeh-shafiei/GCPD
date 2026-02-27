@@ -17,6 +17,13 @@ from apps.accounts.permissions import HasPerm
 User = get_user_model()
 
 
+def _is_officer_user(user) -> bool:
+    role_name = (
+        getattr(getattr(user, "main_role", None), "name", "") or ""
+    ).lower()
+    return "officer" in role_name and "cadet" not in role_name
+
+
 class ComplaintCreateListView(CreateAPIView, ListAPIView):
     """
     List complaints or create a new complaint.
@@ -60,11 +67,18 @@ class AssignedComplaintListView(ListAPIView):
     GET: List complaints where assigned_cadet or assigned_officer is the current user
     """
     serializer_class = ComplaintSerializer
-    permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        # Return complaints assigned to this user as either cadet or officer, ordered by created_at
+        # Officers only see officer-review queue assigned to them.
+        if _is_officer_user(user):
+            return Complaint.objects.filter(
+                assigned_officer=user,
+                status=Complaint.Status.UNDER_OFFICER_REVIEW,
+            ).order_by('-created_at')
+
+        # Cadet (or fallback) view: complaints assigned to user as cadet/officer.
         return Complaint.objects.filter(
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         ).order_by('-created_at')
@@ -76,11 +90,18 @@ class AssignedComplaintDetailView(RetrieveAPIView):
     GET: Return complaint detail if assigned to current user as cadet or officer
     """
     serializer_class = ComplaintSerializer
-    permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        # Only return complaints assigned to this user as either cadet or officer
+        # Officers can only access complaints assigned to them in officer-review stage.
+        if _is_officer_user(user):
+            return Complaint.objects.filter(
+                assigned_officer=user,
+                status=Complaint.Status.UNDER_OFFICER_REVIEW,
+            )
+
+        # Cadet (or fallback) view.
         return Complaint.objects.filter(
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         )
@@ -188,6 +209,10 @@ class ComplaintOfficerReviewView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated, HasPerm("complaints.review_complaint")]
     serializer_class = ComplaintOfficerReviewSerializer
+
+    def get_queryset(self):
+        return Complaint.objects.filter(assigned_officer=self.request.user) and Q(status=Complaint.Status.UNDER_OFFICER_REVIEW)
+    
 
     def post(self, request, *args, **kwargs):
         pk = self.kwargs.get("pk")
