@@ -14,6 +14,7 @@ import {
   ComplaintDetailPage,
 } from "./pages/complaints";
 import { IntensePursuitPage } from "./pages/intensePursuit";
+import { CasesListPage } from "./pages/cases";
 import {
   EvidenceListPage,
   EvidenceTypeSelector,
@@ -25,6 +26,7 @@ import {
   EvidenceDetailPage,
   CoronerEvidencePage,
 } from "./pages/evidence";
+import { CaseReportPage } from "./pages/report";
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
 
 function App() {
@@ -63,6 +65,7 @@ function App() {
             <>
               <Route path="/dashboard" element={<DashboardLayout />}>
                 <Route index element={<DashboardPage />} />
+                <Route path="cases" element={<CasesListPage />} />
                 <Route path="complaints/file" element={<FileComplaintPage />} />
                 <Route path="complaints" element={<ComplaintsPage />} />
                 <Route
@@ -88,6 +91,10 @@ function App() {
                   <Route path="new/other" element={<OtherEvidenceForm />} />
                   <Route path=":evidenceId" element={<EvidenceDetailPage />} />
                 </Route>
+                <Route
+                  path="cases/:caseId/report"
+                  element={<CaseReportPage />}
+                />
                 <Route
                   path="coroner/evidence"
                   element={<CoronerEvidencePage />}
