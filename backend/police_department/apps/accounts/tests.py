@@ -3,6 +3,9 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
+from django.utils import timezone
+from apps.accounts.models import Role
+from apps.cases.models import CrimeSceneCase
 
 User = get_user_model()
 
@@ -288,3 +291,137 @@ class LoginFormatValidationTests(TestCase):
         data = {"identifier": "091234567890123", "password": self.password}
         response = self.client.post(self.url, data, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class DashboardStatsTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.citizen_role = Role.objects.create(name="Citizen")
+        self.police_officer_role = Role.objects.create(name="Police Officer")
+        self.patrol_officer_role = Role.objects.create(name="Patrol Officer")
+
+        self.user = User.objects.create_user(
+            username="stats_user",
+            email="stats_user@example.com",
+            password="SecurePass123!",
+            phone="09125550111",
+            national_id="9000000001",
+            main_role=self.citizen_role,
+        )
+        self.client.force_authenticate(self.user)
+
+        self.reporting_officer = User.objects.create_user(
+            username="report_officer",
+            email="report_officer@example.com",
+            password="SecurePass123!",
+            phone="09125550112",
+            national_id="9000000002",
+            main_role=self.police_officer_role,
+        )
+        self.detective = User.objects.create_user(
+            username="stats_detective",
+            email="stats_detective@example.com",
+            password="SecurePass123!",
+            phone="09125550113",
+            national_id="9000000003",
+            main_role=self.citizen_role,
+        )
+        self.sergeant = User.objects.create_user(
+            username="stats_sergeant",
+            email="stats_sergeant@example.com",
+            password="SecurePass123!",
+            phone="09125550114",
+            national_id="9000000004",
+            main_role=self.citizen_role,
+        )
+        self.captain = User.objects.create_user(
+            username="stats_captain",
+            email="stats_captain@example.com",
+            password="SecurePass123!",
+            phone="09125550115",
+            national_id="9000000005",
+            main_role=self.citizen_role,
+        )
+
+    def _create_case(self, title, case_status):
+        case = CrimeSceneCase.objects.create(
+            title=title,
+            description="stats case",
+            location="Tehran",
+            occurred_at=timezone.now(),
+            reporting_officer=self.reporting_officer,
+            detective=self.detective,
+            sergeant=self.sergeant,
+            captain=self.captain,
+        )
+        case.status = case_status
+        case.save(update_fields=["status", "updated_at"])
+        return case
+
+    def test_stats_active_users_requires_auth(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get(reverse("stats-active-users"))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_stats_active_users_count(self):
+        User.objects.create_user(
+            username="active_user_2",
+            email="active_user_2@example.com",
+            password="SecurePass123!",
+            phone="09125550116",
+            national_id="9000000006",
+            main_role=self.citizen_role,
+        )
+        inactive_user = User.objects.create_user(
+            username="inactive_user",
+            email="inactive_user@example.com",
+            password="SecurePass123!",
+            phone="09125550117",
+            national_id="9000000007",
+            main_role=self.citizen_role,
+        )
+        inactive_user.is_active = False
+        inactive_user.save(update_fields=["is_active"])
+
+        response = self.client.get(reverse("stats-active-users"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected = User.objects.filter(is_active=True).count()
+        self.assertEqual(response.data["count"], expected)
+
+    def test_stats_active_officers_count(self):
+        User.objects.create_user(
+            username="officer_1",
+            email="officer_1@example.com",
+            password="SecurePass123!",
+            phone="09125550118",
+            national_id="9000000008",
+            main_role=self.police_officer_role,
+        )
+        patrol = User.objects.create_user(
+            username="officer_2",
+            email="officer_2@example.com",
+            password="SecurePass123!",
+            phone="09125550119",
+            national_id="9000000009",
+            main_role=self.patrol_officer_role,
+        )
+        patrol.is_active = False
+        patrol.save(update_fields=["is_active"])
+
+        response = self.client.get(reverse("stats-active-officers"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected = User.objects.filter(
+            is_active=True,
+            main_role__name__icontains="officer",
+        ).count()
+        self.assertEqual(response.data["count"], expected)
+
+    def test_stats_solved_cases_count(self):
+        self._create_case("closed_case_1", CrimeSceneCase.Status.CLOSED)
+        self._create_case("closed_case_2", CrimeSceneCase.Status.CLOSED)
+        self._create_case("open_case", CrimeSceneCase.Status.INVESTIGATION_BY_DETECTIVE)
+
+        response = self.client.get(reverse("stats-solved-cases"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["state"], "closed")
+        self.assertEqual(response.data["count"], 2)

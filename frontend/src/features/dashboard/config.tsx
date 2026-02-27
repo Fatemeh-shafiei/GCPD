@@ -1,4 +1,9 @@
-import { isCadet, isCoroner, isDetective, isReviewingOfficer } from "../../types/roles";
+import {
+  isCadet,
+  isCoroner,
+  isDetective,
+  isReviewingOfficer,
+} from "../../types/roles";
 import type { DashboardModuleDefinition } from "./types";
 import type { User } from "../../store/authStore";
 import {
@@ -7,11 +12,13 @@ import {
   ComplaintReviewModule,
   CoronerEvidenceModule,
   DetectiveBoardsModule,
+  IntensePursuitModule,
 } from "./modules";
 import {
   DashboardOutlined,
   FileTextOutlined,
   ExperimentOutlined,
+  OrderedListOutlined,
 } from "@ant-design/icons";
 
 const baseVisibility = () => true;
@@ -59,6 +66,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     icon: <DashboardOutlined />,
     isVisible: (user: User) => isDetective(user.main_role),
     render: ({ user }) => <DetectiveBoardsModule user={user} />,
+  },
+  {
+    id: "intense-pursuit",
+    title: "Intensive Pursuit",
+    description:
+      "Intensely wanted suspects ranked by severity and time under pursuit.",
+    icon: <OrderedListOutlined />,
+    isVisible: (_user: User) => true,
+    render: ({ user }) => <IntensePursuitModule user={user} />,
   },
 ];
 
