@@ -19,6 +19,7 @@ urlpatterns = [
     path("suspects/<int:pk>/", SuspectDetailView.as_view(), name="suspect-detail"),
     path("<int:case_id>/suspects/create/", CaseSuspectCreateView.as_view(), name="case-suspect-create"),
     path("suspects/<int:pk>/update/", SuspectUpdateView.as_view(), name="suspect-update"),
+    path("suspects/<int:pk>/arrest/", SuspectArrestView.as_view(), name="suspect-arrest"),
 
     path("<int:case_id>/request-complainant/", CaseComplainantRequestCreateView.as_view(), name="case-request-complainant-create"),
     path("complainant-requests/my/", MyComplainantRequestListView.as_view(), name="complainant-request-my-list"),
