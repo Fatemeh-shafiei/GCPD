@@ -83,7 +83,7 @@ class ProfileView(APIView):
 
 
 class ActiveUsersCountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
@@ -93,7 +93,7 @@ class ActiveUsersCountView(APIView):
 
 
 class ActiveOfficersCountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
@@ -110,7 +110,7 @@ class ActiveOfficersCountView(APIView):
 
 
 class SolvedCasesCountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = []
 
     @extend_schema(
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}, "state": {"type": "string"}}}},
