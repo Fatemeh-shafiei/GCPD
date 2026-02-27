@@ -4,6 +4,8 @@ import LoginPage from "./pages/login";
 import SignupPage from "./pages/signup";
 import AntProvider from "./providers/AntProvider";
 import { useAuth } from "./store/authStore";
+import { useEffect } from "react";
+import { getUserProfile, refreshAccessToken } from "./lib/api";
 import DashboardLayout from "./layouts/DashboardLayout";
 import {
   FileComplaintPage,
@@ -24,7 +26,31 @@ import {
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
 
 function App() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, setAuth, accessToken, refreshToken, logout } =
+    useAuth();
+
+  useEffect(() => {
+    const bootstrapAuth = async () => {
+      if (!refreshToken) {
+        return;
+      }
+
+      let nextAccessToken = accessToken;
+
+      try {
+        if (!nextAccessToken) {
+          const { access } = await refreshAccessToken();
+          nextAccessToken = access;
+        }
+        const freshUser = await getUserProfile();
+        setAuth(nextAccessToken, refreshToken, freshUser);
+      } catch {
+        logout();
+      }
+    };
+
+    bootstrapAuth();
+  }, [accessToken, refreshToken]);
 
   return (
     <AntProvider>
