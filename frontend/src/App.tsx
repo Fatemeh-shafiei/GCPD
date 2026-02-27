@@ -13,6 +13,7 @@ import {
   ComplaintsPage,
   ComplaintDetailPage,
 } from "./pages/complaints";
+import { IntensePursuitPage } from "./pages/intensePursuit";
 import {
   EvidenceListPage,
   EvidenceTypeSelector,
@@ -90,6 +91,10 @@ function App() {
                 <Route
                   path="coroner/evidence"
                   element={<CoronerEvidencePage />}
+                />
+                <Route
+                  path="intense-pursuit"
+                  element={<IntensePursuitPage />}
                 />
                 <Route path="boards" element={<BoardsPage />} />
                 <Route

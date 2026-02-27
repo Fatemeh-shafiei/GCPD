@@ -247,11 +247,100 @@ export interface CaseSummary {
   created_at: string;
 }
 
+interface RawPublicUser {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  national_id: string;
+  main_role: number | string;
+  role_name: string;
+}
+
+interface RawIntenseWantedSuspect {
+  id: number;
+  user_details?: RawPublicUser;
+  user?: RawPublicUser;
+  photo: string | null;
+  crime_level: number;
+  wanted_score: number;
+  reward_amount: number;
+  status: string;
+  created_at: string;
+}
+
 export interface SuspectSummary {
   id: number;
   full_name: string;
   crime_level: string;
   days_under_pursuit: number;
+  wanted_score: number;
+  reward_amount: number;
+  status: string;
+  crime_level_raw: number;
+  photo: string | null;
+  national_id: string | null;
+  role_name: string | null;
+}
+
+function mapRawIntenseWantedSuspect(
+  item: RawIntenseWantedSuspect,
+): SuspectSummary {
+  const user = item.user_details ?? item.user;
+  const first = user?.first_name?.trim();
+  const last = user?.last_name?.trim();
+  const hasName = first || last;
+  const fullName = hasName
+    ? [first, last].filter(Boolean).join(" ")
+    : user?.username ?? "Unknown";
+
+  const crimeLevel = item.crime_level ?? 0;
+
+  let daysUnderPursuit = 0;
+  if (crimeLevel && typeof item.wanted_score === "number") {
+    daysUnderPursuit = Math.max(
+      0,
+      Math.floor(item.wanted_score / crimeLevel),
+    );
+  } else if (item.created_at) {
+    const createdAt = new Date(item.created_at);
+    const now = new Date();
+    const diffMs = now.getTime() - createdAt.getTime();
+    daysUnderPursuit = Math.max(
+      0,
+      Math.floor(diffMs / (1000 * 60 * 60 * 24)),
+    );
+  }
+
+  let crimeLabel = "Unknown";
+  switch (crimeLevel) {
+    case 1:
+      crimeLabel = "Level 1 (Major crime)";
+      break;
+    case 2:
+      crimeLabel = "Level 2 (Serious crime)";
+      break;
+    case 3:
+      crimeLabel = "Level 3 (Minor crime)";
+      break;
+    case 4:
+      crimeLabel = "Critical level crime";
+      break;
+  }
+
+  return {
+    id: item.id,
+    full_name: fullName,
+    crime_level: crimeLabel,
+    days_under_pursuit: daysUnderPursuit,
+    wanted_score: item.wanted_score,
+    reward_amount: item.reward_amount,
+    status: item.status,
+    crime_level_raw: crimeLevel,
+    photo: item.photo ?? null,
+    national_id: user?.national_id ?? null,
+    role_name: user?.role_name ?? null,
+  };
 }
 
 /**
@@ -287,7 +376,8 @@ export async function getIntenseWantedSuspects(): Promise<SuspectSummary[]> {
       headers: getAuthHeaders(),
     },
   );
-  return handleResponse<SuspectSummary[]>(response);
+  const raw = await handleResponse<RawIntenseWantedSuspect[]>(response);
+  return raw.map(mapRawIntenseWantedSuspect);
 }
 
 export async function updateComplaint(

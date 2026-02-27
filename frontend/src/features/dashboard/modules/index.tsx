@@ -3,4 +3,5 @@ export { MyComplaintsModule } from "./MyComplaintsModule";
 export { ComplaintReviewModule } from "./ComplaintReviewModule";
 export { CoronerEvidenceModule } from "./CoronerEvidenceModule";
 export { DetectiveBoardsModule } from "./DetectiveBoardsModule";
+export { IntensePursuitModule } from "./IntensePursuitModule";
 
