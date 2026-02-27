@@ -20,6 +20,7 @@ import {
   FileTextOutlined,
   OrderedListOutlined,
   ExperimentOutlined,
+  FolderOpenOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
@@ -44,6 +45,11 @@ const menuItems = [
     key: "/dashboard/complaints",
     icon: <OrderedListOutlined />,
     label: "My Complaints",
+  },
+  {
+    key: "/dashboard/cases",
+    icon: <FolderOpenOutlined />,
+    label: "Cases",
   },
   {
     key: "/dashboard/intense-pursuit",

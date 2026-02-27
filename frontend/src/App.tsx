@@ -26,6 +26,7 @@ import {
   CoronerEvidencePage,
 } from "./pages/evidence";
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
+import { CasesPage, CaseDetailPage } from "./pages/cases";
 
 function App() {
   const { isAuthenticated, setAuth, accessToken, refreshToken, logout } =
@@ -69,6 +70,8 @@ function App() {
                   path="complaints/:id"
                   element={<ComplaintDetailPage />}
                 />
+                <Route path="cases" element={<CasesPage />} />
+                <Route path="cases/:caseId" element={<CaseDetailPage />} />
                 <Route path="cases/:caseId/evidence">
                   <Route index element={<EvidenceListPage />} />
                   <Route path="new" element={<EvidenceTypeSelector />} />

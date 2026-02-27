@@ -282,6 +282,12 @@ export interface CaseSummary {
   location: string;
   status: string;
   created_at: string;
+  occurred_at?: string | null;
+  case_type?: string;
+  is_public?: boolean;
+  complainants_count?: number;
+  suspects_count?: number;
+  captain_name?: string | null;
 }
 
 interface RawPublicUser {
@@ -292,6 +298,44 @@ interface RawPublicUser {
   national_id: string;
   main_role: number | string;
   role_name: string;
+}
+
+export interface CasePublicUser extends RawPublicUser {}
+
+export interface CaseComplaintBrief {
+  id: number;
+  text: string;
+  status: string;
+  created_at: string;
+}
+
+export interface CaseDetail {
+  id: number;
+  title: string;
+  status: string;
+  description?: string;
+  location?: string;
+  case_type?: string;
+  is_public?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  occurred_at?: string | null;
+  complainants_count?: number;
+  suspects_count?: number;
+  captain_name?: string | null;
+  detective_name?: string | null;
+  sergeant_name?: string | null;
+  detective?: CasePublicUser | null;
+  sergeant?: CasePublicUser | null;
+  captain?: CasePublicUser | null;
+  police_officer?: CasePublicUser | null;
+  patrol_officer?: CasePublicUser | null;
+  reporting_officer?: CasePublicUser | null;
+  complainants?: CasePublicUser[];
+  suspects?: Array<Record<string, any>>;
+  complaint?: CaseComplaintBrief | null;
+  notes?: string;
+  [key: string]: any;
 }
 
 interface RawIntenseWantedSuspect {
@@ -401,6 +445,62 @@ export async function getMyComplainantCases(): Promise<CaseSummary[]> {
     },
   );
   return handleResponse<CaseSummary[]>(response);
+}
+
+/**
+ * Get public cases (requires authentication in current backend setup).
+ */
+export async function getPublicCases(): Promise<CaseSummary[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/public/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CaseSummary[]>(response);
+}
+
+/**
+ * Get detailed case information based on current user's access level.
+ */
+export async function getCaseDetail(caseId: number): Promise<CaseDetail> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/${caseId}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CaseDetail>(response);
+}
+
+/**
+ * Update case status through the unified case update endpoint.
+ */
+export async function updateCaseStatus(
+  caseId: number,
+  payload: { status: string; rejection_reason?: string },
+): Promise<any> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<any>(response);
+}
+
+/**
+ * Toggle case public/private visibility.
+ */
+export async function updateCaseVisibility(
+  caseId: number,
+  isPublic: boolean,
+): Promise<{ is_public: boolean }> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ is_public: isPublic }),
+    },
+  );
+  return handleResponse<{ is_public: boolean }>(response);
 }
 
 /**

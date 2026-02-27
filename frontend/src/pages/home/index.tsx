@@ -159,7 +159,7 @@ export default function HomePage() {
               size="large"
               icon={<IdcardOutlined />}
               onClick={() =>
-                navigate(isAuthenticated ? "/dashboard/complaints" : "/login")
+                navigate(isAuthenticated ? "/dashboard/cases" : "/login")
               }
             >
               Check Case Status
