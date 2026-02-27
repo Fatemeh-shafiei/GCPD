@@ -1,14 +1,14 @@
 export const enum UserRole {
-  CITIZEN = 1,
-  POLICE_OFFICER,
-  PATROL_OFFICER,
-  CADET,
-  DETECTIVE,
-  SERGEANT,
-  JUDGE,
-  CHIEF,
-  CAPTAIN,
-  CORONER,
+  CITIZEN = "Citizen",
+  POLICE_OFFICER = "Police Officer",
+  PATROL_OFFICER = "Patrol Officer",
+  CADET = "Cadet",
+  DETECTIVE = "Detective",
+  SERGEANT = "Sergeant",
+  JUDGE = "Judge",
+  CHIEF = "Chief",
+  CAPTAIN = "Captain",
+  CORONER = "Coroner",
 }
 
 /**
