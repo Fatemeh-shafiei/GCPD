@@ -45,7 +45,7 @@ function getTrialProgressPercent(status: string): number {
 export default function TrialsPage() {
   const navigate = useNavigate();
   const screens = useBreakpoint();
-  const tableScrollY = screens.xl ? 561 : screens.md ? 440 : 320;
+  const tableScrollY = screens.xl ? 560 : screens.md ? 440 : 320;
   const tableScrollX = screens.md ? 960 : 820;
   const [state, setState] = useState<TrialsState>({
     loading: true,
@@ -123,6 +123,15 @@ export default function TrialsPage() {
           showInfo={false}
         />
       ),
+    },
+    {
+      title: "Scheduled",
+      dataIndex: "scheduled_at",
+      key: "scheduled_at",
+      width: 180,
+      responsive: ["lg"],
+      render: (value: string | null) =>
+        value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "-",
     },
     {
       title: "Started",

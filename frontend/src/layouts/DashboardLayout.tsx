@@ -22,6 +22,7 @@ import {
   ExperimentOutlined,
   CheckCircleOutlined,
   SettingOutlined,
+  GiftOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
@@ -61,6 +62,11 @@ const baseMenuItems = [
     key: "/dashboard/intense-pursuit",
     icon: <OrderedListOutlined />,
     label: "Intensive Pursuit",
+  },
+  {
+    key: "/dashboard/rewards",
+    icon: <GiftOutlined />,
+    label: "Rewards",
   },
 ];
 

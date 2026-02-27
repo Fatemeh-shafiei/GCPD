@@ -46,7 +46,7 @@ interface VerdictFormValues {
   description: string;
 }
 
-type DossierDetailPayload =
+type DetailPayload =
   | { type: "suspect"; record: SuspectDossier }
   | { type: "evidence"; record: Evidence }
   | { type: "interrogation"; record: InterrogationFlow }
@@ -89,7 +89,8 @@ export default function TrialDossierPage() {
   const [dossier, setDossier] = useState<TrialCaseDossier | null>(null);
   const [verdictModalOpen, setVerdictModalOpen] = useState(false);
   const [verdictTarget, setVerdictTarget] = useState<SuspectDossier | null>(null);
-  const [detailPayload, setDetailPayload] = useState<DossierDetailPayload | null>(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailPayload, setDetailPayload] = useState<DetailPayload | null>(null);
 
   const numericCaseId = Number(caseId);
 
@@ -159,28 +160,29 @@ export default function TrialDossierPage() {
     form.resetFields();
   };
 
-  const openDetailModal = (payload: DossierDetailPayload) => {
+  const openDetailModal = (payload: DetailPayload) => {
     setDetailPayload(payload);
+    setDetailModalOpen(true);
   };
 
   const closeDetailModal = () => {
+    setDetailModalOpen(false);
     setDetailPayload(null);
   };
 
-  const getUserDisplay = (user: any): string => {
-    if (!user) return "-";
-    const full = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
-    return full || user.username || "-";
-  };
-
-  const getDetailTitle = (): string => {
+  const detailTitle = useMemo(() => {
     if (!detailPayload) return "Details";
-    if (detailPayload.type === "suspect") return `Suspect Details • ${getPersonName(detailPayload.record)}`;
-    if (detailPayload.type === "evidence") return `Evidence Details • ${detailPayload.record.title}`;
-    if (detailPayload.type === "interrogation")
+    if (detailPayload.type === "suspect") {
+      return `Suspect Details • ${getPersonName(detailPayload.record)}`;
+    }
+    if (detailPayload.type === "evidence") {
+      return `Evidence Details • ${detailPayload.record.title || `#${detailPayload.record.id}`}`;
+    }
+    if (detailPayload.type === "interrogation") {
       return `Interrogation Details • #${detailPayload.record.id}`;
+    }
     return `Trial Decision Details • #${detailPayload.record.id}`;
-  };
+  }, [detailPayload]);
 
   const handleSubmitVerdict = async () => {
     if (!dossier) return;
@@ -210,11 +212,10 @@ export default function TrialDossierPage() {
         <Space direction="vertical" size={0}>
           <Button
             type="link"
-            size="small"
-            style={{ padding: 0, height: "auto", fontWeight: 600 }}
+            style={{ padding: 0, height: "auto", textAlign: "left" }}
             onClick={() => openDetailModal({ type: "suspect", record })}
           >
-            {getPersonName(record)}
+            <Text strong>{getPersonName(record)}</Text>
           </Button>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {record.user?.national_id ? `National ID: ${record.user.national_id}` : `ID: ${record.id}`}
@@ -248,26 +249,21 @@ export default function TrialDossierPage() {
     {
       title: "Action",
       key: "action",
-      width: 250,
+      width: 170,
       render: (_value, record) => {
         const decision = decisionsBySuspect.get(record.id);
         return (
-          <Space wrap>
-            <Button
-              size={screens.md ? "middle" : "small"}
-              type={decision ? "default" : "primary"}
-              disabled={!canSubmitVerdict}
-              onClick={() => openVerdictModal(record)}
-            >
-              {decision ? "Update Verdict" : "Submit Verdict"}
-            </Button>
-            <Button
-              size={screens.md ? "middle" : "small"}
-              onClick={() => openDetailModal({ type: "suspect", record })}
-            >
-              Details
-            </Button>
-          </Space>
+          <Button
+            size={screens.md ? "middle" : "small"}
+            type={decision ? "default" : "primary"}
+            disabled={!canSubmitVerdict}
+            onClick={(event) => {
+              event.stopPropagation();
+              openVerdictModal(record);
+            }}
+          >
+            {decision ? "Update Verdict" : "Submit Verdict"}
+          </Button>
         );
       },
     },
@@ -281,11 +277,10 @@ export default function TrialDossierPage() {
         <Space direction="vertical" size={0}>
           <Button
             type="link"
-            size="small"
-            style={{ padding: 0, height: "auto", fontWeight: 600 }}
+            style={{ padding: 0, height: "auto", textAlign: "left" }}
             onClick={() => openDetailModal({ type: "evidence", record })}
           >
-            {record.title}
+            <Text strong>{record.title}</Text>
           </Button>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {record.description || "No description"}
@@ -307,27 +302,6 @@ export default function TrialDossierPage() {
       width: 170,
       render: (value: string) => dayjs(value).format("YYYY-MM-DD HH:mm"),
     },
-    {
-      title: "Actions",
-      key: "actions",
-      width: 220,
-      render: (_value, record) => (
-        <Space wrap>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            onClick={() => openDetailModal({ type: "evidence", record })}
-          >
-            Details
-          </Button>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            onClick={() => navigate(`/dashboard/cases/${dossier?.case?.id}/evidence/${record.id}`)}
-          >
-            Open Evidence
-          </Button>
-        </Space>
-      ),
-    },
   ];
 
   const interrogationColumns: ColumnsType<InterrogationFlow> = [
@@ -342,8 +316,7 @@ export default function TrialDossierPage() {
         return (
           <Button
             type="link"
-            size="small"
-            style={{ padding: 0, height: "auto" }}
+            style={{ padding: 0, height: "auto", textAlign: "left" }}
             onClick={() => openDetailModal({ type: "interrogation", record })}
           >
             {fullName}
@@ -379,19 +352,6 @@ export default function TrialDossierPage() {
       width: 170,
       render: (value: string) => dayjs(value).format("YYYY-MM-DD HH:mm"),
     },
-    {
-      title: "Actions",
-      key: "actions",
-      width: 130,
-      render: (_value, record) => (
-        <Button
-          size={screens.md ? "middle" : "small"}
-          onClick={() => openDetailModal({ type: "interrogation", record })}
-        >
-          Details
-        </Button>
-      ),
-    },
   ];
 
   const decisionColumns: ColumnsType<TrialDecisionFlow> = [
@@ -401,8 +361,7 @@ export default function TrialDossierPage() {
       render: (_value, record) => (
         <Button
           type="link"
-          size="small"
-          style={{ padding: 0, height: "auto" }}
+          style={{ padding: 0, height: "auto", textAlign: "left" }}
           onClick={() => openDetailModal({ type: "decision", record })}
         >
           {getPersonName(record.suspect)}
@@ -430,28 +389,6 @@ export default function TrialDossierPage() {
       key: "decided_at",
       width: 170,
       render: (value: string) => dayjs(value).format("YYYY-MM-DD HH:mm"),
-    },
-    {
-      title: "Actions",
-      key: "actions",
-      width: 220,
-      render: (_value, record) => (
-        <Space wrap>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            onClick={() => openDetailModal({ type: "decision", record })}
-          >
-            Details
-          </Button>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            disabled={!canSubmitVerdict}
-            onClick={() => openVerdictModal(record.suspect)}
-          >
-            Update Verdict
-          </Button>
-        </Space>
-      ),
     },
   ];
 
@@ -533,6 +470,14 @@ export default function TrialDossierPage() {
                   dossier.trial.judge.username
                 : "Not assigned"}
             </Descriptions.Item>
+            <Descriptions.Item label="Courtroom">
+              {dossier.trial.courtroom || "-"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Scheduled At">
+              {dossier.trial.scheduled_at
+                ? dayjs(dossier.trial.scheduled_at).format("YYYY-MM-DD HH:mm")
+                : "-"}
+            </Descriptions.Item>
             <Descriptions.Item label="Started At">
               {dossier.trial.started_at
                 ? dayjs(dossier.trial.started_at).format("YYYY-MM-DD HH:mm")
@@ -578,6 +523,10 @@ export default function TrialDossierPage() {
             size={screens.md ? "middle" : "small"}
             scroll={{ x: 900, y: baseTableY }}
             pagination={{ pageSize: screens.md ? 8 : 5, showSizeChanger: !!screens.md }}
+            onRow={(record) => ({
+              onClick: () => openDetailModal({ type: "suspect", record }),
+              style: { cursor: "pointer" },
+            })}
           />
         </Card>
 
@@ -592,6 +541,10 @@ export default function TrialDossierPage() {
               size={screens.md ? "middle" : "small"}
               scroll={{ x: 860, y: baseTableY }}
               pagination={{ pageSize: screens.md ? 6 : 4, showSizeChanger: false }}
+              onRow={(record) => ({
+                onClick: () => openDetailModal({ type: "interrogation", record }),
+                style: { cursor: "pointer" },
+              })}
             />
           )}
         </Card>
@@ -607,6 +560,10 @@ export default function TrialDossierPage() {
               size={screens.md ? "middle" : "small"}
               scroll={{ x: 820, y: baseTableY }}
               pagination={{ pageSize: screens.md ? 6 : 4, showSizeChanger: false }}
+              onRow={(record) => ({
+                onClick: () => openDetailModal({ type: "evidence", record }),
+                style: { cursor: "pointer" },
+              })}
             />
           )}
         </Card>
@@ -627,6 +584,10 @@ export default function TrialDossierPage() {
               size={screens.md ? "middle" : "small"}
               scroll={{ x: 900, y: baseTableY }}
               pagination={{ pageSize: screens.md ? 6 : 4, showSizeChanger: false }}
+              onRow={(record) => ({
+                onClick: () => openDetailModal({ type: "decision", record }),
+                style: { cursor: "pointer" },
+              })}
             />
           )}
         </Card>
@@ -693,34 +654,24 @@ export default function TrialDossierPage() {
       </Modal>
 
       <Modal
-        title={getDetailTitle()}
-        open={!!detailPayload}
+        title={detailTitle}
+        open={detailModalOpen}
         width={isMobile ? "95vw" : 760}
-        footer={
-          <Button onClick={closeDetailModal}>
-            Close
-          </Button>
-        }
         onCancel={closeDetailModal}
+        footer={<Button onClick={closeDetailModal}>Close</Button>}
       >
         {detailPayload?.type === "suspect" && (
           <Descriptions
             size="small"
             bordered
-            column={1}
-            labelStyle={{ width: 170 }}
+            column={screens.md ? 2 : 1}
+            labelStyle={{ width: screens.md ? 170 : undefined }}
           >
-            <Descriptions.Item label="Name">
-              {getPersonName(detailPayload.record)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Username">
-              {detailPayload.record.user?.username || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="National ID">
-              {detailPayload.record.user?.national_id || "-"}
-            </Descriptions.Item>
+            <Descriptions.Item label="Suspect ID">{detailPayload.record.id}</Descriptions.Item>
+            <Descriptions.Item label="Case ID">{detailPayload.record.case_id}</Descriptions.Item>
+            <Descriptions.Item label="Name">{getPersonName(detailPayload.record)}</Descriptions.Item>
             <Descriptions.Item label="Status">
-              <Tag>{detailPayload.record.status.replace(/_/g, " ")}</Tag>
+              {detailPayload.record.status.replace(/_/g, " ")}
             </Descriptions.Item>
             <Descriptions.Item label="Crime Level">
               {detailPayload.record.crime_level ?? "-"}
@@ -728,21 +679,16 @@ export default function TrialDossierPage() {
             <Descriptions.Item label="Wanted Score">
               {detailPayload.record.wanted_score ?? "-"}
             </Descriptions.Item>
-            <Descriptions.Item label="Reward Amount">
-              {detailPayload.record.reward_amount?.toLocaleString("en-US") ?? "-"}
-            </Descriptions.Item>
             <Descriptions.Item label="Arrest Date">
               {detailPayload.record.arrest_date
                 ? dayjs(detailPayload.record.arrest_date).format("YYYY-MM-DD HH:mm")
                 : "-"}
             </Descriptions.Item>
-            <Descriptions.Item label="Notes">
-              {detailPayload.record.notes || "-"}
+            <Descriptions.Item label="Created At">
+              {dayjs(detailPayload.record.created_at).format("YYYY-MM-DD HH:mm")}
             </Descriptions.Item>
-            <Descriptions.Item label="Status History">
-              <pre style={{ margin: 0, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(detailPayload.record.status_history ?? [], null, 2)}
-              </pre>
+            <Descriptions.Item label="Notes" span={screens.md ? 2 : 1}>
+              {detailPayload.record.notes || "-"}
             </Descriptions.Item>
           </Descriptions>
         )}
@@ -751,49 +697,19 @@ export default function TrialDossierPage() {
           <Descriptions
             size="small"
             bordered
-            column={1}
-            labelStyle={{ width: 170 }}
+            column={screens.md ? 2 : 1}
+            labelStyle={{ width: screens.md ? 170 : undefined }}
           >
-            <Descriptions.Item label="Title">
-              {detailPayload.record.title}
-            </Descriptions.Item>
+            <Descriptions.Item label="Evidence ID">{detailPayload.record.id}</Descriptions.Item>
             <Descriptions.Item label="Type">
-              <Tag color="geekblue">{detailPayload.record.evidence_type.replace(/_/g, " ")}</Tag>
+              {detailPayload.record.evidence_type?.replace(/_/g, " ") || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label="Description">
-              {detailPayload.record.description || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Recorded By">
-              {detailPayload.record.recorded_by ?? "-"}
-            </Descriptions.Item>
+            <Descriptions.Item label="Title">{detailPayload.record.title || "-"}</Descriptions.Item>
             <Descriptions.Item label="Created At">
               {dayjs(detailPayload.record.created_at).format("YYYY-MM-DD HH:mm")}
             </Descriptions.Item>
-            <Descriptions.Item label="Updated At">
-              {dayjs(detailPayload.record.updated_at).format("YYYY-MM-DD HH:mm")}
-            </Descriptions.Item>
-            <Descriptions.Item label="Attachments">
-              {(detailPayload.record.attachments ?? []).length === 0 ? (
-                "-"
-              ) : (
-                <Space direction="vertical" size={4}>
-                  {detailPayload.record.attachments.map((attachment) => (
-                    <a
-                      key={attachment.id}
-                      href={attachment.file_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {`${attachment.kind} #${attachment.id}${attachment.caption ? ` • ${attachment.caption}` : ""}`}
-                    </a>
-                  ))}
-                </Space>
-              )}
-            </Descriptions.Item>
-            <Descriptions.Item label="Details JSON">
-              <pre style={{ margin: 0, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(detailPayload.record.details ?? {}, null, 2)}
-              </pre>
+            <Descriptions.Item label="Description" span={screens.md ? 2 : 1}>
+              {detailPayload.record.description || "-"}
             </Descriptions.Item>
           </Descriptions>
         )}
@@ -802,26 +718,20 @@ export default function TrialDossierPage() {
           <Descriptions
             size="small"
             bordered
-            column={1}
-            labelStyle={{ width: 170 }}
+            column={screens.md ? 2 : 1}
+            labelStyle={{ width: screens.md ? 170 : undefined }}
           >
-            <Descriptions.Item label="Interrogation ID">
-              {detailPayload.record.id}
-            </Descriptions.Item>
-            <Descriptions.Item label="Suspect">
-              {getUserDisplay(detailPayload.record.suspect_data)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Status">
-              <Tag>{detailPayload.record.status.replace(/_/g, " ")}</Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Review Outcome">
-              <Tag>{detailPayload.record.review_outcome}</Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Date/Time">
+            <Descriptions.Item label="Interrogation ID">{detailPayload.record.id}</Descriptions.Item>
+            <Descriptions.Item label="Case ID">{detailPayload.record.case_id}</Descriptions.Item>
+            <Descriptions.Item label="Date">
               {dayjs(detailPayload.record.date_time).format("YYYY-MM-DD HH:mm")}
             </Descriptions.Item>
-            <Descriptions.Item label="Location">
-              {detailPayload.record.location || "-"}
+            <Descriptions.Item label="Location">{detailPayload.record.location || "-"}</Descriptions.Item>
+            <Descriptions.Item label="Status">
+              {detailPayload.record.status?.replace(/_/g, " ") || "-"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Review">
+              {detailPayload.record.review_outcome}
             </Descriptions.Item>
             <Descriptions.Item label="Detective Score">
               {detailPayload.record.detective_score ?? "-"}
@@ -829,14 +739,14 @@ export default function TrialDossierPage() {
             <Descriptions.Item label="Sergeant Score">
               {detailPayload.record.sergeant_score ?? "-"}
             </Descriptions.Item>
-            <Descriptions.Item label="Captain Note">
+            <Descriptions.Item label="Notes" span={screens.md ? 2 : 1}>
+              {detailPayload.record.notes || "-"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Captain Note" span={screens.md ? 2 : 1}>
               {detailPayload.record.captain_note || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label="Chief Note">
+            <Descriptions.Item label="Chief Note" span={screens.md ? 2 : 1}>
               {detailPayload.record.chief_note || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Notes">
-              {detailPayload.record.notes || "-"}
             </Descriptions.Item>
           </Descriptions>
         )}
@@ -845,31 +755,24 @@ export default function TrialDossierPage() {
           <Descriptions
             size="small"
             bordered
-            column={1}
-            labelStyle={{ width: 170 }}
+            column={screens.md ? 2 : 1}
+            labelStyle={{ width: screens.md ? 170 : undefined }}
           >
-            <Descriptions.Item label="Decision ID">
-              {detailPayload.record.id}
+            <Descriptions.Item label="Decision ID">{detailPayload.record.id}</Descriptions.Item>
+            <Descriptions.Item label="Verdict">
+              {detailPayload.record.verdict.replace(/_/g, " ")}
             </Descriptions.Item>
             <Descriptions.Item label="Suspect">
               {getPersonName(detailPayload.record.suspect)}
             </Descriptions.Item>
-            <Descriptions.Item label="Verdict">
-              <Tag color={getVerdictColor(detailPayload.record.verdict)}>
-                {detailPayload.record.verdict.replace(/_/g, " ")}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Title">
-              {detailPayload.record.title || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Description">
-              {detailPayload.record.description || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Decided By">
-              {getUserDisplay(detailPayload.record.decided_by)}
-            </Descriptions.Item>
             <Descriptions.Item label="Decided At">
               {dayjs(detailPayload.record.decided_at).format("YYYY-MM-DD HH:mm")}
+            </Descriptions.Item>
+            <Descriptions.Item label="Title" span={screens.md ? 2 : 1}>
+              {detailPayload.record.title || "-"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Description" span={screens.md ? 2 : 1}>
+              {detailPayload.record.description || "-"}
             </Descriptions.Item>
           </Descriptions>
         )}
