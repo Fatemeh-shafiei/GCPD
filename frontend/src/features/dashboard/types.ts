@@ -10,6 +10,7 @@ export type DashboardModuleId =
   | "my-cases"
   | "my-complainant-cases"
   | "intense-pursuit"
+  | "interrogations"
   | "rewards"
   | "role-management";
 
@@ -34,4 +35,3 @@ export interface DashboardModuleDefinition {
    */
   render: (props: DashboardModuleProps) => ReactNode;
 }
-

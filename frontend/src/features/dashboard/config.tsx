@@ -1,4 +1,10 @@
-import { isCadet, isCoroner, isDetective, isReviewingOfficer } from "../../types/roles";
+import {
+  canAccessInterrogations,
+  isCadet,
+  isCoroner,
+  isDetective,
+  isReviewingOfficer,
+} from "../../types/roles";
 import type { DashboardModuleDefinition } from "./types";
 import type { User } from "../../store/authStore";
 import {
@@ -10,8 +16,10 @@ import {
   DetectiveBoardsModule,
   IntensePursuitModule,
   RoleManagementModule,
+  InterrogationModule,
 } from "./modules";
 import {
+  CheckCircleOutlined,
   DashboardOutlined,
   FileTextOutlined,
   ExperimentOutlined,
@@ -84,6 +92,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     render: ({ user }) => <IntensePursuitModule user={user} />,
   },
   {
+    id: "interrogations",
+    title: "Interrogation Workflow",
+    description:
+      "Score suspect guilt (detective/sergeant) and process captain/chief review decisions with notes.",
+    icon: <CheckCircleOutlined />,
+    isVisible: (user: User) => canAccessInterrogations(user.main_role),
+    render: ({ user }) => <InterrogationModule user={user} />,
+  },
+  {
     id: "role-management",
     title: "Admin: Role Management",
     description:
@@ -93,4 +110,3 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     render: ({ user }) => <RoleManagementModule user={user} />,
   },
 ];
-

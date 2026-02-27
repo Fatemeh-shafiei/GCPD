@@ -191,9 +191,14 @@ export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
   return { access };
 }
 
-export async function getUserProfile(): Promise<User> {
+export async function getUserProfile(accessTokenOverride?: string): Promise<User> {
+  const headers = new Headers(getAuthHeaders());
+  if (accessTokenOverride) {
+    headers.set("Authorization", `Bearer ${accessTokenOverride}`);
+  }
+
   const response = await authorizedFetch(`${API_BASE_URL}/accounts/me/`, {
-    headers: getAuthHeaders(),
+    headers,
   });
   return handleResponse<User>(response);
 }
@@ -560,6 +565,113 @@ export async function getCaseSuspects(caseId: number): Promise<any[]> {
 }
 
 /**
+ * Arrest a suspect (assigned police/patrol officer only).
+ */
+export async function arrestSuspect(
+  suspectId: number,
+  payload: { notes?: string } = {},
+): Promise<any> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/suspects/${suspectId}/arrest/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<any>(response);
+}
+
+// ============================================================================
+// Interrogations API Functions
+// ============================================================================
+
+export interface InterrogationSuspectData {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  main_role: number | string | null;
+  main_role_name: string | null;
+  is_active: boolean;
+}
+
+export interface InterrogationRecord {
+  id: number;
+  suspect: number | null;
+  suspect_username: string | null;
+  case: number;
+  case_title: string;
+  date_time: string;
+  location: string;
+  notes: string;
+  status: "pending" | "captain_review" | "chief_review" | "approved" | "completed";
+  captain_note: string;
+  chief_note: string;
+  detective_score: number | null;
+  sergeant_score: number | null;
+  suspect_data?: InterrogationSuspectData;
+}
+
+export interface InterrogationScorePayload {
+  score: number;
+}
+
+export interface InterrogationApprovalPayload {
+  approve: boolean;
+  note?: string;
+}
+
+export async function getInterrogations(): Promise<InterrogationRecord[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/interrogations/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<InterrogationRecord[]>(response);
+}
+
+export async function getInterrogation(
+  interrogationId: number,
+): Promise<InterrogationRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/interrogations/${interrogationId}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<InterrogationRecord>(response);
+}
+
+export async function submitInterrogationScore(
+  interrogationId: number,
+  payload: InterrogationScorePayload,
+): Promise<InterrogationRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/interrogations/${interrogationId}/score/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<InterrogationRecord>(response);
+}
+
+export async function submitInterrogationApproval(
+  interrogationId: number,
+  payload: InterrogationApprovalPayload,
+): Promise<InterrogationRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/interrogations/${interrogationId}/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<InterrogationRecord>(response);
+}
+
+/**
  * Get suspects under intensive pursuit (ranked on the backend).
  */
 export async function getIntenseWantedSuspects(): Promise<SuspectSummary[]> {
@@ -669,6 +781,12 @@ import type {
   CoronerBiologicalEvidence,
   CoronerAssignedEvidence,
 } from "../types/evidence";
+export type {
+  Evidence,
+  CreateEvidencePayload,
+  CoronerBiologicalEvidence,
+  CoronerAssignedEvidence,
+};
 
 /**
  * Create evidence (supports both JSON and multipart/form-data for file uploads)
@@ -1285,5 +1403,3 @@ export async function getAvailableRoles(): Promise<RoleMinimal[]> {
   );
   return handleResponse<RoleMinimal[]>(response);
 }
-
-

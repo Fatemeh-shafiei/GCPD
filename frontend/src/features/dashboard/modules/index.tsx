@@ -6,5 +6,5 @@ export { CasesModule } from "./CasesModule";
 export { DetectiveBoardsModule } from "./DetectiveBoardsModule";
 export { IntensePursuitModule } from "./IntensePursuitModule";
 export { RoleManagementModule } from "./RoleManagementModule";
-
+export { InterrogationModule } from "./InterrogationModule";
 

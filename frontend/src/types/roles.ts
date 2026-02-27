@@ -120,6 +120,8 @@ export const canReviewEvidence = (
     UserRole.POLICE_OFFICER,
     UserRole.PATROL_OFFICER,
     UserRole.DETECTIVE,
+    UserRole.SERGEANT,
+    UserRole.CHIEF,
   ];
   return reviewingRoles.includes(role);
 };
@@ -138,6 +140,43 @@ export const isCoroner = (role: UserRole | null | undefined): boolean => {
  */
 export const isDetective = (role: UserRole | null | undefined): boolean => {
   return role === UserRole.DETECTIVE;
+};
+
+/**
+ * Helper to check if user is a sergeant
+ */
+export const isSergeant = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.SERGEANT;
+};
+
+/**
+ * Helper to check if user is a captain
+ */
+export const isCaptain = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.CAPTAIN;
+};
+
+/**
+ * Helper to check if user is a chief
+ */
+export const isChief = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.CHIEF;
+};
+
+/**
+ * Interrogation workflow access:
+ * - Detective / Sergeant: scoring
+ * - Captain / Chief: review and approval
+ */
+export const canAccessInterrogations = (
+  role: UserRole | null | undefined,
+): boolean => {
+  return (
+    isDetective(role) ||
+    isSergeant(role) ||
+    isCaptain(role) ||
+    isChief(role)
+  );
 };
 
 /**

@@ -20,11 +20,12 @@ import {
   FileTextOutlined,
   OrderedListOutlined,
   ExperimentOutlined,
+  CheckCircleOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
-import { canReviewEvidence, isCoroner } from "../types/roles";
+import { canAccessInterrogations, canReviewEvidence, isCoroner } from "../types/roles";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -75,6 +76,14 @@ const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
       key: "/dashboard/coroner/evidence",
       icon: <ExperimentOutlined />,
       label: "Biological Evidence Review",
+    });
+  }
+
+  if (canAccessInterrogations(userRole)) {
+    items.push({
+      key: "/dashboard/interrogations",
+      icon: <CheckCircleOutlined />,
+      label: "Interrogations",
     });
   }
 
