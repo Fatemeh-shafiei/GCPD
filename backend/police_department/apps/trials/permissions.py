@@ -1,6 +1,19 @@
 from rest_framework.permissions import BasePermission
 
 
+def _is_judge(user) -> bool:
+    return bool(user and user.is_authenticated and user.groups.filter(name__iexact="Judge").exists())
+
+
+def _has_trial_dossier_perm(user) -> bool:
+    return bool(
+        user
+        and user.is_authenticated
+        and getattr(user, "main_role", None)
+        and user.main_role.has_perm("trials.view_trial_dossier")
+    )
+
+
 class CanViewTrialCaseDossier(BasePermission):
     """
     Judge dossier access.
@@ -13,12 +26,7 @@ class CanViewTrialCaseDossier(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            and getattr(user, "main_role", None)
-            and user.main_role.has_perm("trials.view_trial_dossier")
-        )
+        return _is_judge(user) and _has_trial_dossier_perm(user)
 
     def has_object_permission(self, request, view, obj):
         user = request.user
@@ -36,9 +44,4 @@ class CanViewOwnTrials(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            and getattr(user, "main_role", None)
-            and user.main_role.has_perm("trials.view_trial_dossier")
-        )
+        return _is_judge(user) and _has_trial_dossier_perm(user)
