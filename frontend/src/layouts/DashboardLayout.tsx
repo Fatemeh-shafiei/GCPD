@@ -43,6 +43,11 @@ const menuItems = [
     icon: <OrderedListOutlined />,
     label: "My Complaints",
   },
+  {
+    key: "/dashboard/intense-pursuit",
+    icon: <OrderedListOutlined />,
+    label: "Intensive Pursuit",
+  },
 ];
 
 // Dynamic menu items based on user role
