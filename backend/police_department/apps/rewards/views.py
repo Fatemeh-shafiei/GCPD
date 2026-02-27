@@ -132,7 +132,7 @@ class RewardReportReviewView(APIView):
       only case.police_officer can approve and forward to investigator review.
     - Detective stage (pending_investigator_review):
       only case.detective can approve/reject.
-      approve -> creates Reward code record.
+      approve -> creates Reward code record using suspect.reward_amount.
     """
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = RewardReportReviewSerializer
@@ -146,7 +146,6 @@ class RewardReportReviewView(APIView):
         serializer.is_valid(raise_exception=True)
         action = serializer.validated_data["action"]
         note = serializer.validated_data.get("note", "")
-        amount = serializer.validated_data.get("amount")
         user = request.user
 
         if report.status == Report.Status.PENDING_OFFICER_REVIEW:
@@ -180,14 +179,12 @@ class RewardReportReviewView(APIView):
                     status=status.HTTP_200_OK,
                 )
 
-            reward_amount = amount
-            if reward_amount is None and report.suspect:
-                reward_amount = report.suspect.reward_amount
-            if reward_amount is None:
+            if not report.suspect:
                 return Response(
-                    {"detail": "amount is required when report has no suspect reward amount."},
+                    {"detail": "Report must be linked to a suspect to calculate reward amount."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            reward_amount = report.suspect.reward_amount
 
             report.transition_to(Report.Status.APPROVED)
             report.save(update_fields=["investigator_review_note", "updated_at"])

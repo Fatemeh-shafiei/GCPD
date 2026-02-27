@@ -76,7 +76,6 @@ class RewardReportCreateSerializer(serializers.ModelSerializer):
 class RewardReportReviewSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["approve", "reject"])
     note = serializers.CharField(required=False, allow_blank=True)
-    amount = serializers.IntegerField(required=False, min_value=0)
 
 
 class RewardValidateSerializer(serializers.Serializer):
