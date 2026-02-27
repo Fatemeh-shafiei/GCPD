@@ -198,6 +198,43 @@ export async function getUserProfile(): Promise<User> {
   return handleResponse<User>(response);
 }
 
+export async function getActiveUsersCount(): Promise<number> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/stats/active-users/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  const data = await handleResponse<{ count: number }>(response);
+  return data.count;
+}
+
+export async function getActiveOfficersCount(): Promise<number> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/stats/active-officers/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  const data = await handleResponse<{ count: number }>(response);
+  return data.count;
+}
+
+export interface SolvedCasesCount {
+  count: number;
+  state: string;
+}
+
+export async function getSolvedCasesCount(): Promise<SolvedCasesCount> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/stats/solved-cases/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<SolvedCasesCount>(response);
+}
+
 export async function signup(payload: SignupPayload): Promise<User> {
   const response = await fetch(`${API_BASE_URL}/accounts/register/`, {
     method: "POST",
