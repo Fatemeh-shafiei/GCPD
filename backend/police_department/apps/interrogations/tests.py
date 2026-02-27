@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.cases.models import CrimeSceneCase, Suspect
 from apps.interrogations.models import Interrogation
+from apps.trials.models import Trial
 
 
 class InterrogationScoreAPITests(TestCase):
@@ -20,15 +21,18 @@ class InterrogationScoreAPITests(TestCase):
         self.other_user = self._create_user("other1", 5)
         self.captain = self._create_user("captain1", 6)
         self.chief = self._create_user("chief1", 7)
+        self.judge = self._create_user("judge1", 8)
 
         self.detective_group, _ = Group.objects.get_or_create(name="Detective")
         self.sergeant_group, _ = Group.objects.get_or_create(name="Sergeant")
         self.captain_group, _ = Group.objects.get_or_create(name="Captain")
         self.chief_group, _ = Group.objects.get_or_create(name="Chief")
+        self.judge_group, _ = Group.objects.get_or_create(name="Judge")
         self.detective.groups.add(self.detective_group)
         self.sergeant.groups.add(self.sergeant_group)
         self.captain.groups.add(self.captain_group)
         self.chief.groups.add(self.chief_group)
+        self.judge.groups.add(self.judge_group)
 
         self.case = CrimeSceneCase.objects.create(
             title="Robbery Case",
@@ -254,9 +258,11 @@ class InterrogationScoreAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.interrogation.refresh_from_db()
         self.suspect_record.refresh_from_db()
+        trial = Trial.objects.get(case=self.case)
         self.assertEqual(self.interrogation.status, Interrogation.Status.APPROVED)
         self.assertEqual(self.interrogation.chief_note, "Chief approved")
         self.assertEqual(self.suspect_record.status, Suspect.Status.PRE_TRIAL)
+        self.assertEqual(trial.judge_id, self.judge.id)
         self.assertEqual(response.data["status"], Interrogation.Status.APPROVED)
         self.assertEqual(response.data["chief_note"], "Chief approved")
 
@@ -504,3 +510,25 @@ class InterrogationCreationSignalTests(TestCase):
         self.assertTrue(
             Suspect.objects.filter(case=self.case, user=suspect2.user).exists()
         )
+
+    def test_completed_interrogation_is_not_reopened_to_captain_review_by_scores(self):
+        suspect = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect_user,
+            crime_level=2,
+            status=Suspect.Status.PENDING_INTERROGATION,
+        )
+
+        interrogation = Interrogation.objects.create(
+            case=self.case,
+            suspect=suspect.user,
+            date_time=timezone.now(),
+            location=self.case.location,
+            status=Interrogation.Status.COMPLETED,
+            detective_score=7,
+            sergeant_score=8,
+            captain_note="Rejected by captain",
+        )
+
+        interrogation.refresh_from_db()
+        self.assertEqual(interrogation.status, Interrogation.Status.COMPLETED)
