@@ -241,11 +241,12 @@ class RewardsApiTests(TestCase):
         self.assertEqual(report.status, Report.Status.PENDING_INVESTIGATOR_REVIEW)
 
         self.client.force_authenticate(user=self.detective)
-        response = self.client.post(review_url, {"action": "approve", "note": "approved", "amount": 1000000}, format="json")
+        response = self.client.post(review_url, {"action": "approve", "note": "approved"}, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         report.refresh_from_db()
         self.assertEqual(report.status, Report.Status.APPROVED)
-        self.assertTrue(Reward.objects.filter(report=report).exists())
+        reward = Reward.objects.get(report=report)
+        self.assertEqual(reward.amount, self.suspect.reward_amount)
 
     def test_reward_validation_returns_submitter_and_amount(self):
         report = Report.objects.create(
