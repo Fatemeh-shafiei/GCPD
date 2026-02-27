@@ -1,4 +1,4 @@
-import { getAuthToken, getRefreshToken } from "../store/authStore";
+import { getAuthToken, getRefreshToken, useAuthStore } from "../store/authStore";
 import type { UserRole } from "../types/roles";
 import type {
   Board,
@@ -104,19 +104,10 @@ function getAuthHeaders(): HeadersInit {
   };
 }
 
-export async function login(payload: LoginPayload): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/accounts/login/`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse<LoginResponse>(response);
-}
+async function refreshAccessTokenAndStore(): Promise<string> {
+  const state = useAuthStore.getState();
+  const refresh = state.refreshToken || getRefreshToken();
 
-export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
-  const refresh = getRefreshToken();
   if (!refresh) {
     throw new Error("No refresh token available");
   }
@@ -129,11 +120,79 @@ export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
     body: JSON.stringify({ refresh }),
   });
 
-  return handleResponse<RefreshTokenResponse>(response);
+  const data = await handleResponse<RefreshTokenResponse>(response);
+
+  // Update auth store with new access token, keep existing user and refresh
+  const latestState = useAuthStore.getState();
+  if (latestState.user) {
+    latestState.setAuth(data.access, refresh, latestState.user);
+  }
+
+  return data.access;
+}
+
+async function authorizedFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const initialState = useAuthStore.getState();
+  let token = initialState.accessToken;
+
+  const buildHeaders = (tokenOverride?: string) => {
+    const headers = new Headers(init.headers || {});
+    if (tokenOverride) {
+      headers.set("Authorization", `Bearer ${tokenOverride}`);
+    }
+    return headers;
+  };
+
+  let response = await fetch(input, {
+    ...init,
+    headers: buildHeaders(token || undefined),
+  });
+
+  if (
+    (response.status === 401 || response.status === 403) &&
+    (initialState.refreshToken || getRefreshToken())
+  ) {
+    try {
+      const newAccess = await refreshAccessTokenAndStore();
+      token = newAccess;
+
+      response = await fetch(input, {
+        ...init,
+        headers: buildHeaders(token),
+      });
+    } catch {
+      // If refresh fails, log the user out
+      const latestState = useAuthStore.getState();
+      if (latestState.logout) {
+        latestState.logout();
+      }
+    }
+  }
+
+  return response;
+}
+
+export async function login(payload: LoginPayload): Promise<LoginResponse> {
+  const response = await fetch(`${API_BASE_URL}/accounts/login/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<LoginResponse>(response);
+}
+
+export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
+  const access = await refreshAccessTokenAndStore();
+  return { access };
 }
 
 export async function getUserProfile(): Promise<User> {
-  const response = await fetch(`${API_BASE_URL}/accounts/me/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/accounts/me/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<User>(response);
@@ -154,7 +213,7 @@ export async function signup(payload: SignupPayload): Promise<User> {
 export async function createComplaint(
   payload: CreateComplaintPayload,
 ): Promise<Complaint> {
-  const response = await fetch(`${API_BASE_URL}/complaints/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/`, {
     method: "POST",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -163,24 +222,79 @@ export async function createComplaint(
 }
 
 export async function getComplaint(id: number): Promise<Complaint> {
-  const response = await fetch(`${API_BASE_URL}/complaints/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/${id}/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Complaint>(response);
 }
 
 export async function getUserComplaints(): Promise<Complaint[]> {
-  const response = await fetch(`${API_BASE_URL}/complaints/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Complaint[]>(response);
+}
+
+// ============================================================================
+// Case & suspect summary API functions (for dashboard and future pages)
+// ============================================================================
+
+export interface CaseSummary {
+  id: number;
+  title: string;
+  location: string;
+  status: string;
+  created_at: string;
+}
+
+export interface SuspectSummary {
+  id: number;
+  full_name: string;
+  crime_level: string;
+  days_under_pursuit: number;
+}
+
+/**
+ * Get cases where the current user is involved as an officer/detective.
+ */
+export async function getMyCases(): Promise<CaseSummary[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/my/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CaseSummary[]>(response);
+}
+
+/**
+ * Get cases where the current user is a complainant.
+ */
+export async function getMyComplainantCases(): Promise<CaseSummary[]> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/my-as-complainant/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<CaseSummary[]>(response);
+}
+
+/**
+ * Get suspects under intensive pursuit (ranked on the backend).
+ */
+export async function getIntenseWantedSuspects(): Promise<SuspectSummary[]> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/suspects/intense-wanted/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<SuspectSummary[]>(response);
 }
 
 export async function updateComplaint(
   id: number,
   payload: Partial<CreateComplaintPayload>,
 ): Promise<Complaint> {
-  const response = await fetch(`${API_BASE_URL}/complaints/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/${id}/`, {
     method: "PATCH",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -192,7 +306,7 @@ export async function submitCadetReview(
   id: number,
   payload: ReviewAction,
 ): Promise<Complaint> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/complaints/${id}/reviews/cadet/`,
     {
       method: "POST",
@@ -207,7 +321,7 @@ export async function submitOfficerReview(
   id: number,
   payload: ReviewAction,
 ): Promise<Complaint> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/complaints/${id}/reviews/officer/`,
     {
       method: "POST",
@@ -222,7 +336,7 @@ export async function resubmitComplaint(
   id: number,
   payload: CreateComplaintPayload,
 ): Promise<Complaint> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/complaints/${id}/resubmissions/`,
     {
       method: "POST",
@@ -234,23 +348,26 @@ export async function resubmitComplaint(
 }
 
 export async function getAssignedComplaints(): Promise<Complaint[]> {
-  const response = await fetch(`${API_BASE_URL}/complaints/assigned/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/assigned/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Complaint[]>(response);
 }
 
 export async function getAssignedComplaint(id: number): Promise<Complaint> {
-  const response = await fetch(`${API_BASE_URL}/complaints/assigned/${id}/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/complaints/assigned/${id}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<Complaint>(response);
 }
 
 export async function getComplaintForResubmission(
   id: number,
 ): Promise<Complaint> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/complaints/${id}/resubmissions/`,
     {
       headers: getAuthHeaders(),
@@ -314,7 +431,7 @@ export async function createEvidence(
     body = JSON.stringify(payload);
   }
 
-  const response = await fetch(`${API_BASE_URL}/evidence/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/evidence/`, {
     method: "POST",
     headers,
     body,
@@ -326,9 +443,12 @@ export async function createEvidence(
  * Get all evidence for a specific case
  */
 export async function getCaseEvidence(caseId: number): Promise<Evidence[]> {
-  const response = await fetch(`${API_BASE_URL}/evidence/case/${caseId}/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/evidence/case/${caseId}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<Evidence[]>(response);
 }
 
@@ -336,7 +456,7 @@ export async function getCaseEvidence(caseId: number): Promise<Evidence[]> {
  * Get single evidence by ID
  */
 export async function getEvidence(id: number): Promise<Evidence> {
-  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/evidence/${id}/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Evidence>(response);
@@ -349,7 +469,7 @@ export async function updateEvidence(
   id: number,
   payload: Partial<{ title: string; description: string }>,
 ): Promise<Evidence> {
-  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/evidence/${id}/`, {
     method: "PATCH",
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -361,7 +481,7 @@ export async function updateEvidence(
  * Delete evidence
  */
 export async function deleteEvidence(id: number): Promise<{ message: string }> {
-  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/evidence/${id}/`, {
     method: "DELETE",
     headers: getAuthHeaders(),
   });
@@ -387,7 +507,7 @@ export async function uploadEvidenceAttachments(
     formData.append("kind", kind);
   }
 
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/evidence/${evidenceId}/attachments/`,
     {
       method: "POST",
@@ -410,9 +530,12 @@ export async function uploadEvidenceAttachments(
 export async function getCoronerAssignedEvidence(): Promise<
   CoronerAssignedEvidence[]
 > {
-  const response = await fetch(`${API_BASE_URL}/evidence/coroner/assigned/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/evidence/coroner/assigned/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<CoronerAssignedEvidence[]>(response);
 }
 
@@ -422,9 +545,12 @@ export async function getCoronerAssignedEvidence(): Promise<
 export async function getCoronerEvidence(
   id: number,
 ): Promise<CoronerBiologicalEvidence> {
-  const response = await fetch(`${API_BASE_URL}/evidence/coroner/${id}/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/evidence/coroner/${id}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<CoronerBiologicalEvidence>(response);
 }
 
@@ -439,11 +565,14 @@ export async function updateCoronerEvidence(
     coroner_notes: string;
   }>,
 ): Promise<CoronerBiologicalEvidence> {
-  const response = await fetch(`${API_BASE_URL}/evidence/coroner/${id}/`, {
-    method: "PATCH",
-    headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/evidence/coroner/${id}/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
   return handleResponse<CoronerBiologicalEvidence>(response);
 }
 
@@ -455,7 +584,7 @@ export async function updateCoronerEvidence(
  * Get all boards visible to the current detective.
  */
 export async function getBoards(): Promise<Board[]> {
-  const response = await fetch(`${API_BASE_URL}/board/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/board/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Board[]>(response);
@@ -465,7 +594,7 @@ export async function getBoards(): Promise<Board[]> {
  * Get board by id.
  */
 export async function getBoard(id: number): Promise<Board> {
-  const response = await fetch(`${API_BASE_URL}/board/${id}/`, {
+  const response = await authorizedFetch(`${API_BASE_URL}/board/${id}/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Board>(response);
@@ -483,9 +612,12 @@ export async function getBoardByCaseId(caseId: number): Promise<Board | null> {
  * Get board items.
  */
 export async function getBoardItems(boardId: number): Promise<BoardItem[]> {
-  const response = await fetch(`${API_BASE_URL}/board/${boardId}/board-items/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/board/${boardId}/board-items/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<BoardItem[]>(response);
 }
 
@@ -496,14 +628,17 @@ export async function createBoardItem(
   boardId: number,
   payload: CreateBoardItemPayload,
 ): Promise<BoardItem> {
-  const response = await fetch(`${API_BASE_URL}/board/${boardId}/board-items/`, {
-    method: "POST",
-    headers: getAuthHeaders(),
-    body: JSON.stringify({
-      board: boardId,
-      ...payload,
-    }),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/board/${boardId}/board-items/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        board: boardId,
+        ...payload,
+      }),
+    },
+  );
   return handleResponse<BoardItem>(response);
 }
 
@@ -515,7 +650,7 @@ export async function updateBoardItem(
   itemId: number,
   payload: UpdateBoardItemPayload,
 ): Promise<BoardItem> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/board/${boardId}/board-items/${itemId}/`,
     {
       method: "PATCH",
@@ -533,7 +668,7 @@ export async function deleteBoardItem(
   boardId: number,
   itemId: number,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/board/${boardId}/board-items/${itemId}/`,
     {
       method: "DELETE",
@@ -555,9 +690,12 @@ export async function deleteBoardItem(
 export async function getBoardConnections(
   boardId: number,
 ): Promise<BoardConnection[]> {
-  const response = await fetch(`${API_BASE_URL}/board/${boardId}/connections/`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/board/${boardId}/connections/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
   return handleResponse<BoardConnection[]>(response);
 }
 
@@ -568,14 +706,17 @@ export async function createBoardConnection(
   boardId: number,
   payload: CreateBoardConnectionPayload,
 ): Promise<BoardConnection> {
-  const response = await fetch(`${API_BASE_URL}/board/${boardId}/connections/`, {
-    method: "POST",
-    headers: getAuthHeaders(),
-    body: JSON.stringify({
-      board: boardId,
-      ...payload,
-    }),
-  });
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/board/${boardId}/connections/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        board: boardId,
+        ...payload,
+      }),
+    },
+  );
   return handleResponse<BoardConnection>(response);
 }
 
@@ -586,7 +727,7 @@ export async function deleteBoardConnection(
   boardId: number,
   connectionId: number,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await authorizedFetch(
     `${API_BASE_URL}/board/${boardId}/connections/${connectionId}/`,
     {
       method: "DELETE",
