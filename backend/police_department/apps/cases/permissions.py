@@ -288,8 +288,17 @@ class IsPoliceUser(permissions.BasePermission):
             'cases.can_be_captain',
             'cases.can_be_police_officer',
             'cases.can_be_patrol_officer',
+            # Police chief does not have a dedicated "can_be_chief" flag; instead
+            # they are identified by high-level case management permissions such
+            # as assigning captains. Treat that as sufficient to be considered
+            # a police user for case access.
+            'cases.assign_captain',
         ]
-        return any(request.user.main_role.has_perm(perm) for perm in police_permissions)
+        return any(
+            getattr(request.user, "main_role", None)
+            and request.user.main_role.has_perm(perm)
+            for perm in police_permissions
+        )
     
 class CanViewAllCaseDetails(permissions.BasePermission):
     """

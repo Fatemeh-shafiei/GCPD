@@ -84,7 +84,6 @@ RBAC = {
             "complaints.edit_complaint",
             "interrogations.score_interrogation",
             "rewards.lookup_reward_by_code",
-
             "cases.can_be_sergeant",
             "cases.view_case_history",
             "cases.approve_crime_scene",
@@ -133,7 +132,6 @@ RBAC = {
             "complaints.submit_complaint",
             "complaints.edit_complaint",
             "rewards.lookup_reward_by_code",
-
             "cases.can_be_captain",
             "cases.approve_crime_scene",
             "cases.view_case_history",

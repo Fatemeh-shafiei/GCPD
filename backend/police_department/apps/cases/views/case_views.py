@@ -139,10 +139,29 @@ class MyCaseListView(generics.ListAPIView):
                                                                 
     def get_queryset(self):
         """
-        Return a queryset of cases where the user is involved as police,
+        Return a queryset of cases relevant to the current police user,
         ordered by `-created_at`.
+
+        - For regular police roles (detective/sergeant/captain/officers), this
+          returns only cases where they are directly assigned.
+        - For high-level roles with `cases.view_all_case_details` (e.g. police
+          chief), this returns **all** cases so they can supervise the whole
+          caseload.
         """
         user = self.request.user
+
+        # Police chief / high-level supervisors: can see all cases
+        if (
+            getattr(user, "main_role", None)
+            and user.main_role.has_perm("cases.view_all_case_details")
+        ):
+            return (
+                BaseCase.objects.all()
+                .select_related("detective", "sergeant", "captain")
+                .prefetch_related("complainants", "suspects")
+                .order_by("-created_at")
+                .distinct()
+            )
 
         base_filter = (
             Q(detective=user)
