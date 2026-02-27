@@ -20,6 +20,7 @@ import {
   FileTextOutlined,
   OrderedListOutlined,
   ExperimentOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
@@ -29,7 +30,7 @@ const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
 
-const menuItems = [
+const baseMenuItems = [
   {
     key: "/dashboard",
     icon: <DashboardOutlined />,
@@ -58,8 +59,8 @@ const menuItems = [
 ];
 
 // Dynamic menu items based on user role
-const getRoleBasedMenuItems = (userRole: any) => {
-  const items = [...menuItems];
+const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
+  const items = [...baseMenuItems];
 
   // Add evidence menu for users who can review evidence
   // Note: This would typically link to a cases list, but for now we'll add it conditionally
@@ -77,6 +78,14 @@ const getRoleBasedMenuItems = (userRole: any) => {
     });
   }
 
+  if (isStaff) {
+    items.push({
+      key: "/dashboard/admin/roles",
+      icon: <SettingOutlined />,
+      label: "Admin: Roles",
+    });
+  }
+
   return items;
 };
 
@@ -88,7 +97,10 @@ export default function DashboardLayout() {
   const location = useLocation();
   const screens = useBreakpoint();
 
-  const currentMenuItems = getRoleBasedMenuItems(user?.main_role);
+  const currentMenuItems = getRoleBasedMenuItems(
+    user?.main_role,
+    Boolean(user?.is_staff),
+  );
 
   const handleMenuClick = ({ key }: { key: string }) => {
     navigate(key);

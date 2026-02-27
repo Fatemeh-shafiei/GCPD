@@ -10,7 +10,8 @@ export type DashboardModuleId =
   | "my-cases"
   | "my-complainant-cases"
   | "intense-pursuit"
-  | "rewards";
+  | "rewards"
+  | "role-management";
 
 export interface DashboardModuleProps {
   user: User;

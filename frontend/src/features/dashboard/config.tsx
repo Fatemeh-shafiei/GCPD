@@ -9,12 +9,14 @@ import {
   CasesModule,
   DetectiveBoardsModule,
   IntensePursuitModule,
+  RoleManagementModule,
 } from "./modules";
 import {
   DashboardOutlined,
   FileTextOutlined,
   ExperimentOutlined,
   OrderedListOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 
 const baseVisibility = () => true;
@@ -80,6 +82,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     icon: <OrderedListOutlined />,
     isVisible: (_user: User) => true,
     render: ({ user }) => <IntensePursuitModule user={user} />,
+  },
+  {
+    id: "role-management",
+    title: "Admin: Role Management",
+    description:
+      "System-wide role configuration for staff/admin users.",
+    icon: <SettingOutlined />,
+    isVisible: (user: User) => Boolean(user.is_staff),
+    render: ({ user }) => <RoleManagementModule user={user} />,
   },
 ];
 

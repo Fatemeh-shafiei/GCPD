@@ -1135,3 +1135,155 @@ export async function getTrialCaseDossier(
   return handleResponse<TrialCaseDossier>(response);
 }
 
+// ============================================================================
+// Admin Role Management API Functions
+// ============================================================================
+
+export interface Role {
+  id: number;
+  name: string;
+  description: string;
+  group: number | null;
+  group_name: string | null;
+  is_active: boolean;
+  is_exclusive: boolean;
+  permissions_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoleMinimal {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
+
+export interface PermissionOption {
+  codename: string;
+  name: string;
+  app_label: string;
+}
+
+export interface RoleCreateUpdatePayload {
+  name: string;
+  description?: string;
+  is_active?: boolean;
+  is_exclusive?: boolean;
+  /**
+   * List of permission codenames in "app_label.codename" format.
+   * Example: "accounts.manage_role"
+   */
+  permission_codenames?: string[];
+}
+
+/**
+ * List all roles in the system (admin-only).
+ */
+export async function getRoles(): Promise<Role[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/accounts/roles/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Role[]>(response);
+}
+
+/**
+ * Get details for a single role by id.
+ */
+export async function getRole(roleId: number): Promise<Role> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/${roleId}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<Role>(response);
+}
+
+/**
+ * Create a new role.
+ */
+export async function createRole(
+  payload: RoleCreateUpdatePayload,
+): Promise<Role> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/create/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<Role>(response);
+}
+
+/**
+ * Update an existing role.
+ */
+export async function updateRole(
+  roleId: number,
+  payload: RoleCreateUpdatePayload,
+): Promise<Role> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/${roleId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<Role>(response);
+}
+
+/**
+ * Delete a role.
+ */
+export async function deleteRole(roleId: number): Promise<void> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/${roleId}/delete/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    },
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      (errorData as any).detail ||
+        (errorData as any).message ||
+        `HTTP ${response.status}`,
+    );
+  }
+}
+
+/**
+ * Get all available permissions that can be assigned to roles.
+ */
+export async function getAvailablePermissions(): Promise<PermissionOption[]> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/permissions/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  const data = await handleResponse<{ permissions: PermissionOption[] }>(
+    response,
+  );
+  return data.permissions;
+}
+
+/**
+ * Get all active roles that can be assigned to users.
+ * Public endpoint, but we still hit it with auth headers when available.
+ */
+export async function getAvailableRoles(): Promise<RoleMinimal[]> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/available/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<RoleMinimal[]>(response);
+}
+
+
