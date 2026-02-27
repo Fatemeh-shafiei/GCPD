@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Alert, Button, Card, Empty, Skeleton, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Empty, Grid, Skeleton, Space, Table, Tag, Typography } from "antd";
 import { RightOutlined } from "@ant-design/icons";
 import { getBoards } from "../../lib/api";
 import type { Board } from "../../types/board";
 
 const { Title, Text } = Typography;
+const { useBreakpoint } = Grid;
 
 export default function BoardsPage() {
   const navigate = useNavigate();
+  const screens = useBreakpoint();
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +69,8 @@ export default function BoardsPage() {
           <Table
             dataSource={boards}
             rowKey="id"
+            size={screens.md ? "middle" : "small"}
+            scroll={{ x: 700 }}
             columns={[
               {
                 title: "Board",
@@ -83,6 +87,7 @@ export default function BoardsPage() {
                 dataIndex: "is_active",
                 key: "is_active",
                 width: 140,
+                responsive: ["md"],
                 render: (isActive: boolean) => (
                   <Tag color={isActive ? "green" : "default"}>
                     {isActive ? "Active" : "Inactive"}
@@ -98,6 +103,7 @@ export default function BoardsPage() {
                     type="primary"
                     icon={<RightOutlined />}
                     disabled={!board.case}
+                    size={screens.md ? "middle" : "small"}
                     onClick={() => {
                       if (!board.case) return;
                       navigate(`/dashboard/cases/${board.case}/board`);

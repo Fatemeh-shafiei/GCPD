@@ -335,14 +335,18 @@ export default function DocumentEvidenceForm() {
           </div>
 
           {keyValueFields.map((field, index) => (
-            <Space key={index} style={{ marginBottom: 8, width: "100%" }}>
+            <Space
+              key={index}
+              wrap
+              style={{ marginBottom: 8, width: "100%" }}
+            >
               <Input
                 placeholder="Key (e.g., Name, Number)"
                 value={field.key}
                 onChange={(e) =>
                   handleKeyValueChange(index, "key", e.target.value)
                 }
-                style={{ width: 200 }}
+                style={{ minWidth: 160, flex: "1 1 220px" }}
               />
               <Input
                 placeholder="Value"
@@ -350,7 +354,7 @@ export default function DocumentEvidenceForm() {
                 onChange={(e) =>
                   handleKeyValueChange(index, "value", e.target.value)
                 }
-                style={{ flex: 1 }}
+                style={{ minWidth: 160, flex: "2 1 280px" }}
               />
               <Button
                 icon={<PlusOutlined />}

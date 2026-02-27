@@ -15,6 +15,7 @@ import {
   Space,
   Tag,
   Typography,
+  Grid,
   message,
 } from "antd";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../../lib/api";
 
 const { Title, Text } = Typography;
+const { useBreakpoint } = Grid;
 
 const ITEM_WIDTH = 220;
 const ITEM_HEIGHT = 112;
@@ -189,6 +191,7 @@ function buildAutoLayout(
 export default function DetectiveBoardPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
+  const screens = useBreakpoint();
   const [form] = Form.useForm<CreateItemFormValues>();
   const boardRef = useRef<HTMLDivElement | null>(null);
 
@@ -441,21 +444,25 @@ export default function DetectiveBoardPage() {
   return (
     <Card>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
-        <Space style={{ width: "100%", justifyContent: "space-between" }}>
-          <Space>
+        <Space
+          direction={screens.md ? "horizontal" : "vertical"}
+          style={{ width: "100%", justifyContent: "space-between" }}
+        >
+          <Space wrap>
             <Button
               icon={<ArrowLeftOutlined />}
               onClick={() => navigate(`/dashboard/cases/${caseId}/evidence`)}
+              size={screens.md ? "middle" : "small"}
             >
               Back To Evidence
             </Button>
-            <Title level={4} style={{ margin: 0 }}>
+            <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
               {board?.title ?? "Detective Board"}
             </Title>
           </Space>
 
           {board && (
-            <Space>
+            <Space wrap>
               <Segmented<ViewMode>
                 value={viewMode}
                 onChange={(value) => {
@@ -480,16 +487,25 @@ export default function DetectiveBoardPage() {
                   },
                 ]}
               />
-              <Button icon={<RedoOutlined />} onClick={onResetLayout}>
+              <Button
+                icon={<RedoOutlined />}
+                onClick={onResetLayout}
+                size={screens.md ? "middle" : "small"}
+              >
                 Reset Layout
               </Button>
-              <Button icon={<ExportOutlined />} onClick={onExport}>
+              <Button
+                icon={<ExportOutlined />}
+                onClick={onExport}
+                size={screens.md ? "middle" : "small"}
+              >
                 Export Image
               </Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => setShowCreateModal(true)}
+                size={screens.md ? "middle" : "small"}
               >
                 Add Item
               </Button>
@@ -521,7 +537,7 @@ export default function DetectiveBoardPage() {
               style={{
                 position: "relative",
                 width: "100%",
-                minHeight: CANVAS_HEIGHT,
+                minHeight: screens.md ? CANVAS_HEIGHT : 560,
                 background:
                   "radial-gradient(circle at 20% 20%, #1f1f1f 0, #121212 40%, #0b0b0b 100%)",
                 borderRadius: 8,
