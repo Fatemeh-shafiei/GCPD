@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "apps.board",
     "apps.interrogations",
     "apps.rewards",
+    "apps.trials",
 ]
 
 REST_FRAMEWORK = {
