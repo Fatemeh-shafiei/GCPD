@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Alert, Button, Card, Empty, Space, Spin, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Empty, Skeleton, Space, Table, Tag, Typography } from "antd";
 import { RightOutlined } from "@ant-design/icons";
 import { getBoards } from "../../lib/api";
 import type { Board } from "../../types/board";
@@ -34,7 +34,10 @@ export default function BoardsPage() {
   if (loading) {
     return (
       <Card>
-        <Spin tip="Loading detective boards..." size="large" />
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Skeleton active title={{ width: 200 }} paragraph={false} />
+          <Skeleton active paragraph={{ rows: 4 }} />
+        </Space>
       </Card>
     );
   }
