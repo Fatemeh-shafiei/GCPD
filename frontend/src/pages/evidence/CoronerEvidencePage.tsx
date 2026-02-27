@@ -14,7 +14,9 @@ import {
   message,
   Divider,
   Skeleton,
+  Grid,
 } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import {
   ExperimentOutlined,
   EyeOutlined,
@@ -35,8 +37,10 @@ import {
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
+const { useBreakpoint } = Grid;
 
 export default function CoronerEvidencePage() {
+  const screens = useBreakpoint();
   const [evidence, setEvidence] = useState<CoronerAssignedEvidence[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +112,7 @@ export default function CoronerEvidencePage() {
     form.resetFields();
   };
 
-  const columns = [
+  const columns: ColumnsType<CoronerAssignedEvidence> = [
     {
       title: "ID",
       dataIndex: "id",
@@ -147,6 +151,7 @@ export default function CoronerEvidencePage() {
       dataIndex: "case_title",
       key: "case_title",
       width: 150,
+      responsive: ["md"],
     },
     {
       title: "Created At",
@@ -154,6 +159,7 @@ export default function CoronerEvidencePage() {
       key: "created_at",
       width: 150,
       render: (date: string) => dayjs(date).format("YYYY-MM-DD HH:mm"),
+      responsive: ["lg"],
     },
     {
       title: "Actions",
@@ -188,7 +194,7 @@ export default function CoronerEvidencePage() {
         title={
           <Space>
             <ExperimentOutlined />
-            <Title level={4} style={{ margin: 0 }}>
+            <Title level={screens.md ? 4 : 5} style={{ margin: 0 }}>
               Biological Evidence Review
             </Title>
           </Space>
@@ -222,9 +228,11 @@ export default function CoronerEvidencePage() {
             columns={columns}
             dataSource={evidence}
             rowKey="id"
+            size={screens.md ? "middle" : "small"}
+            scroll={{ x: 860 }}
             pagination={{
               pageSize: 10,
-              showSizeChanger: true,
+              showSizeChanger: !!screens.md,
               showTotal: (total) => `Total ${total} items`,
             }}
           />
@@ -257,7 +265,7 @@ export default function CoronerEvidencePage() {
             Submit Review
           </Button>,
         ]}
-        width={800}
+        width={screens.md ? 800 : "95%"}
       >
         {detailModal.evidence && (
           <div>
