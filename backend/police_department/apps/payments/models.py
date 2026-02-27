@@ -7,9 +7,8 @@ from django.core.exceptions import ValidationError
 
 class PaymentType(models.TextChoices):
     """Type of payment."""
-    BAIL = "bail", "Bail (وثیقه)"
-    FINE = "fine", "Fine (جریمه)"
-    REWARD = "reward", "Reward (پاداش)"
+    BAIL = "bail", "Bail"
+    FINE = "fine", "Fine"
 
 
 class PaymentGateway(models.TextChoices):
@@ -29,13 +28,15 @@ class PaymentStatus(models.TextChoices):
 
 class Payment(models.Model):
     """
-    Payment model for handling bail, fine, and reward payments.
+    Payment model for handling bail and fine payments for suspects.
     
     Supports multiple payment gateways (Zarinpal, IDPay, BitPay).
     Tracks payment status and gateway authority codes.
+    
+    Note: Reward payments are handled separately in the rewards app.
     """
     id = models.BigAutoField(primary_key=True)
-    
+
     # Unique payment identifier
     payment_id = models.UUIDField(
         default=uuid.uuid4,
@@ -44,8 +45,8 @@ class Payment(models.Model):
         db_index=True,
         verbose_name="Payment ID"
     )
-    
-    # Related suspect (for bail/fine) or user (for reward)
+
+    # Related suspect (for bail/fine)
     suspect = models.ForeignKey(
         'cases.Suspect',
         on_delete=models.PROTECT,
@@ -54,33 +55,24 @@ class Payment(models.Model):
         related_name='payments',
         verbose_name="Suspect"
     )
-    
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name='payments',
-        verbose_name="User"
-    )
-    
+
     # Payment type and amount
     payment_type = models.CharField(
         max_length=20,
         choices=PaymentType.choices,
         verbose_name="Payment Type"
     )
-    
+
     amount = models.BigIntegerField(
         verbose_name="Amount (Rials)"
     )
-    
+
     description = models.TextField(
         blank=True,
         default="",
         verbose_name="Description"
     )
-    
+
     # Gateway information
     gateway = models.CharField(
         max_length=20,
@@ -89,21 +81,21 @@ class Payment(models.Model):
         blank=True,
         verbose_name="Payment Gateway"
     )
-    
+
     authority = models.CharField(
         max_length=100,
         blank=True,
         default="",
         verbose_name="Gateway Authority Code"
     )
-    
+
     ref_id = models.CharField(
         max_length=100,
         blank=True,
         default="",
         verbose_name="Gateway Reference ID"
     )
-    
+
     status = models.CharField(
         max_length=20,
         choices=PaymentStatus.choices,
@@ -111,18 +103,18 @@ class Payment(models.Model):
         db_index=True,
         verbose_name="Status"
     )
-    
+
     # Callback URL for gateway redirect
     callback_url = models.URLField(
         default="http://localhost:3000/payment/callback",
         verbose_name="Callback URL"
     )
-    
+
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Updated At")
     paid_at = models.DateTimeField(null=True, blank=True, verbose_name="Paid At")
-    
+
     class Meta:
         db_table = "payments_payment"
         verbose_name = "Payment"
@@ -133,31 +125,27 @@ class Payment(models.Model):
             models.Index(fields=['status']),
             models.Index(fields=['payment_type']),
             models.Index(fields=['suspect', 'status']),
-            models.Index(fields=['user', 'status']),
         ]
         permissions = [
             ("create_payment", "Can create payment"),
             ("manage_payment", "Can manage payments (verify/cancel)"),
             ("access_payment_gateway", "Can access payment gateway"),
         ]
-    
+
     def __str__(self):
         return f"Payment #{self.id} - {self.get_payment_type_display()} - {self.amount:,} Rials ({self.status})"
-    
+
     def clean(self):
         super().clean()
-        
+
         if self.amount is not None and self.amount <= 0:
             raise ValidationError({"amount": "Payment amount must be positive."})
-        
-        if not self.suspect_id and not self.user_id:
-            raise ValidationError("At least one of suspect or user must be set.")
-        
-        if self.suspect_id and self.payment_type == PaymentType.REWARD:
-            raise ValidationError({"payment_type": "Reward payments cannot be linked to suspects."})
-        
-        if self.user_id and self.payment_type in [PaymentType.BAIL, PaymentType.FINE]:
-            raise ValidationError({"payment_type": "Bail/Fine payments must be linked to a suspect."})
+
+        if not self.suspect_id:
+            raise ValidationError("Suspect is required for bail/fine payments.")
+
+        if self.payment_type not in [PaymentType.BAIL, PaymentType.FINE]:
+            raise ValidationError({"payment_type": "Only bail and fine payments are supported."})
     
     def mark_as_paid(self, ref_id=None):
         """Mark payment as paid and record payment timestamp."""
