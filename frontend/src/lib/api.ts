@@ -1,4 +1,4 @@
-import { getAuthToken } from "../store/authStore";
+import { getAuthToken, getRefreshToken } from "../store/authStore";
 import type { UserRole } from "../types/roles";
 import type {
   Board,
@@ -31,6 +31,10 @@ export interface LoginResponse {
   refresh: string;
   access: string;
   user: User;
+}
+
+export interface RefreshTokenResponse {
+  access: string;
 }
 
 export interface SignupPayload {
@@ -109,6 +113,30 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
     body: JSON.stringify(payload),
   });
   return handleResponse<LoginResponse>(response);
+}
+
+export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
+  const refresh = getRefreshToken();
+  if (!refresh) {
+    throw new Error("No refresh token available");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/accounts/refresh/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ refresh }),
+  });
+
+  return handleResponse<RefreshTokenResponse>(response);
+}
+
+export async function getUserProfile(): Promise<User> {
+  const response = await fetch(`${API_BASE_URL}/accounts/me/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<User>(response);
 }
 
 export async function signup(payload: SignupPayload): Promise<User> {

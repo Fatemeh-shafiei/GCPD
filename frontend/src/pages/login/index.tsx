@@ -15,7 +15,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const response = await login(values);
-      setAuth(response.access, response.user);
+      setAuth(response.access, response.refresh, response.user);
       message.success("Login successful!");
       navigate("/dashboard");
     } catch (error) {
