@@ -216,6 +216,5 @@ CELERY_BEAT_SCHEDULE = {
     'update-wanted-every-24-hours': {
         'task': 'apps.cases.tasks.update_wanted_status_and_score', 
         'schedule': crontab(hour=0, minute=0),
-        # 'schedule': crontab()  for test
     },
 }

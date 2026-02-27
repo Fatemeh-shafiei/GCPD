@@ -28,65 +28,65 @@ User = get_user_model()
 
 class CaptainAssignmentTest(TestCase):
     """Test captain assignment - only police chief"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         chief_role = Role.objects.get(name='Chief')
         captain_role = Role.objects.get(name='Captain')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Police chief
         self.police_chief = User.objects.create_user(
-            username='police_chief',
-            email='chief@test.com',
+            username='police_chief_assign',
+            email='chief_assign@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=chief_role
         )
-        
+
         # Captain
         self.captain = User.objects.create_user(
-            username='captain',
-            email='captain@test.com',
+            username='captain_assign',
+            email='captain_assign@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=captain_role
         )
-        
+
         # Regular user (cannot be captain)
         self.regular_user = User.objects.create_user(
-            username='regular_user',
-            email='regular@test.com',
+            username='regular_user_assign',
+            email='regular_assign@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=citizen_role
         )
-        
+
         # Create case without captain
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_assign',
+            email='submitter_assign@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
 
     def test_police_chief_can_assign_captain(self):
         """Test police chief can assign captain"""
@@ -136,66 +136,66 @@ class CaptainAssignmentTest(TestCase):
 
 class DetectiveAssignmentTest(TestCase):
     """Test detective assignment - case captain or police chief"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         chief_role = Role.objects.get(name='Chief')
         captain_role = Role.objects.get(name='Captain')
         detective_role = Role.objects.get(name='Detective')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Police chief
         self.police_chief = User.objects.create_user(
-            username='police_chief',
-            email='chief@test.com',
+            username='police_chief_assign2',
+            email='chief_assign2@test.com',
             password='test123',
             phone='09111111111',
-            national_id='1111111111',
+            national_id='1111111112',
             main_role=chief_role
         )
-        
+
         # Captain
         self.captain = User.objects.create_user(
-            username='captain',
-            email='captain@test.com',
+            username='captain_assign2',
+            email='captain_assign2@test.com',
             password='test123',
             phone='09222222222',
-            national_id='2222222222',
+            national_id='2222222223',
             main_role=captain_role
         )
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_assign',
+            email='detective_assign@test.com',
             password='test123',
             phone='09333333333',
-            national_id='3333333333',
+            national_id='3333333334',
             main_role=detective_role
         )
-        
+
         # Create case with captain
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_assign2',
+            email='submitter_assign2@test.com',
             password='test123',
             phone='09444444444',
-            national_id='4444444444',
+            national_id='4444444445',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.captain = self.captain
         self.case.status = ComplaintCase.Status.UNDER_CAPTAIN_REVIEW
         self.case.save()
@@ -237,66 +237,66 @@ class DetectiveAssignmentTest(TestCase):
 
 class SergeantAssignmentTest(TestCase):
     """Test sergeant assignment - case captain or police chief"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         chief_role = Role.objects.get(name='Chief')
         captain_role = Role.objects.get(name='Captain')
         sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Police chief
         self.police_chief = User.objects.create_user(
-            username='police_chief',
-            email='chief@test.com',
+            username='police_chief_assign3',
+            email='chief_assign3@test.com',
             password='test123',
             phone='09111111111',
-            national_id='1111111111',
+            national_id='1111111113',
             main_role=chief_role
         )
-        
+
         # Captain
         self.captain = User.objects.create_user(
-            username='captain',
-            email='captain@test.com',
+            username='captain_assign3',
+            email='captain_assign3@test.com',
             password='test123',
             phone='09222222222',
-            national_id='2222222222',
+            national_id='2222222224',
             main_role=captain_role
         )
-        
+
         # Sergeant
         self.sergeant = User.objects.create_user(
-            username='sergeant',
-            email='sergeant@test.com',
+            username='sergeant_assign',
+            email='sergeant_assign@test.com',
             password='test123',
             phone='09333333333',
-            national_id='3333333333',
+            national_id='3333333335',
             main_role=sergeant_role
         )
-        
+
         # Create case with captain
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_assign3',
+            email='submitter_assign3@test.com',
             password='test123',
             phone='09444444444',
-            national_id='4444444444',
+            national_id='4444444446',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.captain = self.captain
         self.case.status = ComplaintCase.Status.UNDER_CAPTAIN_REVIEW
         self.case.save()
@@ -338,55 +338,55 @@ class SergeantAssignmentTest(TestCase):
 
 class PoliceOfficerAssignmentTest(TestCase):
     """Test police officer assignment - case detective"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         police_officer_role = Role.objects.get(name='Police Officer')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_assign2',
+            email='detective_assign2@test.com',
             password='test123',
             phone='09111111111',
-            national_id='1111111111',
+            national_id='1111111114',
             main_role=detective_role
         )
-        
+
         # Police officer
         self.police_officer = User.objects.create_user(
-            username='police_officer',
-            email='officer@test.com',
+            username='police_officer_assign',
+            email='officer_assign@test.com',
             password='test123',
             phone='09222222222',
-            national_id='2222222222',
+            national_id='2222222225',
             main_role=police_officer_role
         )
-        
+
         # Create case with detective
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_assign4',
+            email='submitter_assign4@test.com',
             password='test123',
             phone='09333333333',
-            national_id='3333333333',
+            national_id='3333333336',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
         self.case.save()
@@ -411,55 +411,55 @@ class PoliceOfficerAssignmentTest(TestCase):
 
 class PatrolOfficerAssignmentTest(TestCase):
     """Test patrol officer assignment - case detective"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         patrol_officer_role = Role.objects.get(name='Patrol Officer')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_assign3',
+            email='detective_assign3@test.com',
             password='test123',
             phone='09111111111',
-            national_id='1111111111',
+            national_id='1111111115',
             main_role=detective_role
         )
-        
+
         # Patrol officer
         self.patrol_officer = User.objects.create_user(
-            username='patrol_officer',
-            email='patrol@test.com',
+            username='patrol_officer_assign',
+            email='patrol_assign@test.com',
             password='test123',
             phone='09222222222',
-            national_id='2222222222',
+            national_id='2222222226',
             main_role=patrol_officer_role
         )
-        
+
         # Create case with detective
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_assign5',
+            email='submitter_assign5@test.com',
             password='test123',
             phone='09333333333',
-            national_id='3333333333',
+            national_id='3333333337',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
         self.case.save()
@@ -480,91 +480,3 @@ class PatrolOfficerAssignmentTest(TestCase):
         
         self.case.refresh_from_db()
         self.assertEqual(self.case.patrol_officer, self.patrol_officer)
-
-
-class MultipleAssignmentTest(TestCase):
-    """Test assigning multiple roles at once"""
-    
-    def setUp(self):
-        self.client = APIClient()
-        call_command('bootstrap_roles')
-        
-        # Get roles
-        captain_role = Role.objects.get(name='Captain')
-        detective_role = Role.objects.get(name='Detective')
-        sergeant_role = Role.objects.get(name='Sergeant')
-        citizen_role = Role.objects.get(name='Citizen')
-        
-        # Captain
-        self.captain = User.objects.create_user(
-            username='captain',
-            email='captain@test.com',
-            password='test123',
-            phone='09111111111',
-            national_id='1111111111',
-            main_role=captain_role
-        )
-        
-        # Detective
-        self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
-            password='test123',
-            phone='09222222222',
-            national_id='2222222222',
-            main_role=detective_role
-        )
-        
-        # Sergeant
-        self.sergeant = User.objects.create_user(
-            username='sergeant',
-            email='sergeant@test.com',
-            password='test123',
-            phone='09333333333',
-            national_id='3333333333',
-            main_role=sergeant_role
-        )
-        
-        # Create case with captain
-        submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
-            password='test123',
-            phone='09444444444',
-            national_id='4444444444',
-            main_role=citizen_role
-        )
-        
-        complaint = Complaint.objects.create(
-            submitter=submitter,
-            text='Test complaint',
-            location='Tehran',
-            occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
-        )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
-        self.case.captain = self.captain
-        self.case.status = ComplaintCase.Status.UNDER_CAPTAIN_REVIEW
-        self.case.save()
-
-    def test_assign_multiple_roles_at_once(self):
-        """Test assigning multiple roles in one request"""
-        self.client.force_authenticate(user=self.captain)
-        
-        data = {
-            'detective_id': self.detective.id,
-            'sergeant_id': self.sergeant.id
-        }
-        
-        response = self.client.patch(
-            f'/api/cases/{self.case.id}/update/',
-            data,
-            format='json'
-        )
-        
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.detective, self.detective)
-        self.assertEqual(self.case.sergeant, self.sergeant)

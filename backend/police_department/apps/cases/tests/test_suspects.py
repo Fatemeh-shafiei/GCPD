@@ -25,93 +25,103 @@ User = get_user_model()
 
 class AddSuspectTest(TestCase):
     """Test adding suspects to cases"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
+            username='detective_add',
             email='detective@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=detective_role
         )
-        
+
         # Other detective (unrelated)
         self.other_detective = User.objects.create_user(
-            username='other_detective',
+            username='other_detective_add',
             email='other@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=detective_role
         )
-        
+
         # Sergeant
         self.sergeant = User.objects.create_user(
-            username='sergeant',
+            username='sergeant_add',
             email='sergeant@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=sergeant_role
         )
-        
+
         # Suspect user
         self.suspect_user = User.objects.create_user(
-            username='suspect_user',
+            username='suspect_user_add',
             email='suspect@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
             main_role=citizen_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
+            username='submitter_add',
             email='submitter@test.com',
             password='test123',
             phone='09555555555',
             national_id='5555555555',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case in INVESTIGATION_BY_DETECTIVE status
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
         self.case.save()
-        
+
         # Create case in wrong status
+        submitter2 = User.objects.create_user(
+            username='submitter_add2',
+            email='submitter2@test.com',
+            password='test123',
+            phone='09666666666',
+            national_id='6666666666',
+            main_role=citizen_role
+        )
+
         complaint2 = Complaint.objects.create(
-            submitter=submitter,
+            submitter=submitter2,
             text='Test complaint 2',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case_wrong_status = ComplaintCase.create_from_complaint(complaint=complaint2)
+
+        complaint2.transition_to(Complaint.Status.CASE_CREATED)
+        self.case_wrong_status = ComplaintCase.objects.get(complaint=complaint2)
         self.case_wrong_status.detective = self.detective
-        self.case_wrong_status.status = ComplaintCase.Status.INTERROGATION_STARTED
+        self.case_wrong_status.status = ComplaintCase.Status.ARREST_AND_INTERROGATION
         self.case_wrong_status.save()
 
     def test_detective_can_add_suspect_in_correct_status(self):
@@ -189,70 +199,71 @@ class AddSuspectTest(TestCase):
 
 class AcquitSuspectTest(TestCase):
     """Test acquitting suspects"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_acquit',
+            email='detective_acquit@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=detective_role
         )
-        
+
         # Other detective
         self.other_detective = User.objects.create_user(
-            username='other_detective',
-            email='other@test.com',
+            username='other_detective_acquit',
+            email='other_acquit@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=detective_role
         )
-        
+
         # Suspect user
         self.suspect_user = User.objects.create_user(
-            username='suspect_user',
-            email='suspect@test.com',
+            username='suspect_user_acquit',
+            email='suspect_acquit@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=citizen_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_acquit',
+            email='submitter_acquit@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        # Transition to CASE_CREATED to trigger signal
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
         self.case.save()
-        
+
         # Create suspect
         self.suspect = Suspect.objects.create(
             case=self.case,
@@ -316,63 +327,64 @@ class AcquitSuspectTest(TestCase):
 
 class IntenseWantedSuspectListViewTest(TestCase):
     """Test intense wanted suspects list view"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Create suspect users
         self.suspect_user1 = User.objects.create_user(
-            username='suspect_user1',
-            email='suspect1@test.com',
+            username='suspect_user1_wanted',
+            email='suspect1_wanted@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=citizen_role
         )
-        
+
         self.suspect_user2 = User.objects.create_user(
-            username='suspect_user2',
-            email='suspect2@test.com',
+            username='suspect_user2_wanted',
+            email='suspect2_wanted@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=citizen_role
         )
-        
+
         self.suspect_user3 = User.objects.create_user(
-            username='suspect_user3',
-            email='suspect3@test.com',
+            username='suspect_user3_wanted',
+            email='suspect3_wanted@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=citizen_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_wanted',
+            email='submitter_wanted@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now() - timezone.timedelta(days=60),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
-        
+
+        # Transition to CASE_CREATED to trigger signal
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
+
         # Create suspects with different wanted scores
         self.suspect_high = Suspect.objects.create(
             case=self.case,
@@ -381,7 +393,7 @@ class IntenseWantedSuspectListViewTest(TestCase):
             status=Suspect.Status.INTENSE_WANTED,
             wanted_score=480
         )
-        
+
         self.suspect_medium = Suspect.objects.create(
             case=self.case,
             user=self.suspect_user2,
@@ -389,7 +401,7 @@ class IntenseWantedSuspectListViewTest(TestCase):
             status=Suspect.Status.INTENSE_WANTED,
             wanted_score=120
         )
-        
+
         self.suspect_low = Suspect.objects.create(
             case=self.case,
             user=self.suspect_user3,
@@ -397,13 +409,13 @@ class IntenseWantedSuspectListViewTest(TestCase):
             status=Suspect.Status.INTENSE_WANTED,
             wanted_score=60
         )
-        
+
         # Create suspect that is not intense wanted
         self.suspect_not_wanted = Suspect.objects.create(
             case=self.case,
             user=User.objects.create_user(
-                username='suspect_user4',
-                email='suspect4@test.com',
+                username='suspect_user4_wanted',
+                email='suspect4_wanted@test.com',
                 password='test123',
                 phone='09555555555',
                 national_id='5555555555',
@@ -462,58 +474,59 @@ class IntenseWantedSuspectListViewTest(TestCase):
 
 class SuspectListViewTest(TestCase):
     """Test suspect list view with filters"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         police_role = Role.objects.get(name='Police Officer')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Police user
         self.police = User.objects.create_user(
-            username='police',
-            email='police@test.com',
+            username='police_list',
+            email='police_list@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=police_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_list',
+            email='submitter_list@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
-        
+
+        # Transition to CASE_CREATED to trigger signal
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
+
         # Create suspects
         for i in range(5):
             user = User.objects.create_user(
-                username=f'suspect_user{i}',
-                email=f'suspect{i}@test.com',
+                username=f'suspect_user{i}_list',
+                email=f'suspect{i}_list@test.com',
                 password='test123',
                 phone=f'0933333333{i}',
                 national_id=f'333333333{i}',
                 main_role=citizen_role
             )
-            
+
             Suspect.objects.create(
                 case=self.case,
                 user=user,
@@ -586,8 +599,8 @@ class SuspectArrestTest(TestCase):
 
         # Police officer
         self.police_officer = User.objects.create_user(
-            username='police_officer',
-            email='police@test.com',
+            username='police_officer_arrest',
+            email='police_arrest@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
@@ -596,8 +609,8 @@ class SuspectArrestTest(TestCase):
 
         # Patrol officer
         self.patrol_officer = User.objects.create_user(
-            username='patrol_officer',
-            email='patrol@test.com',
+            username='patrol_officer_arrest',
+            email='patrol_arrest@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
@@ -606,8 +619,8 @@ class SuspectArrestTest(TestCase):
 
         # Another police officer (not assigned to case)
         self.other_police = User.objects.create_user(
-            username='other_police',
-            email='other@test.com',
+            username='other_police_arrest',
+            email='other_arrest@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
@@ -616,8 +629,8 @@ class SuspectArrestTest(TestCase):
 
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_arrest',
+            email='detective_arrest@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
@@ -626,8 +639,8 @@ class SuspectArrestTest(TestCase):
 
         # Suspect user
         self.suspect_user = User.objects.create_user(
-            username='suspect_user',
-            email='suspect@test.com',
+            username='suspect_user_arrest',
+            email='suspect_arrest@test.com',
             password='test123',
             phone='09555555555',
             national_id='5555555555',
@@ -659,8 +672,8 @@ class SuspectArrestTest(TestCase):
         self.suspect_intense = Suspect.objects.create(
             case=self.case,
             user=User.objects.create_user(
-                username='suspect_intense',
-                email='intense@test.com',
+                username='suspect_intense_arrest',
+                email='intense_arrest@test.com',
                 password='test123',
                 phone='09777777777',
                 national_id='7777777777',
@@ -674,8 +687,8 @@ class SuspectArrestTest(TestCase):
         self.suspect_wrong_status = Suspect.objects.create(
             case=self.case,
             user=User.objects.create_user(
-                username='suspect_wrong',
-                email='wrong@test.com',
+                username='suspect_wrong_arrest',
+                email='wrong_arrest@test.com',
                 password='test123',
                 phone='09888888888',
                 national_id='8888888888',
@@ -791,20 +804,7 @@ class SuspectArrestTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_case_status_changes_to_interrogation_started_on_arrest(self):
-        """Test case status changes to INTERROGATION_STARTED when suspect is arrested"""
-        self.client.force_authenticate(user=self.police_officer)
-
-        data = {
-            'notes': 'Arrest test'
-        }
-
-        response = self.client.patch(
-            f'/api/cases/suspects/{self.suspect_wanted.id}/arrest/',
-            data,
-            format='json'
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.case.refresh_from_db()
-        self.assertEqual(self.case.status, BaseCase.Status.INTERROGATION_STARTED)
+    # Note: Case status is no longer automatically updated when suspect is arrested.
+    # Case status is updated via the CaseStatusUpdateSerializer when sergeant approves
+    # for arrest_and_interrogation, which transitions suspects to WANTED status.
+    # Individual suspect arrests are done by police/patrol officers via the arrest endpoint.

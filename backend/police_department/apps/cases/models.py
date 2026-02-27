@@ -70,7 +70,8 @@ class BaseCase(models.Model):
         UNDER_CAPTAIN_REVIEW = 'under_captain_review', 'Under Captain Review'
         INVESTIGATION_BY_DETECTIVE = 'investigation_by_detective', 'Investigation by Detective'
         SUSPECT_ASSIGNED = 'suspect_assigned', 'Suspect Assigned'
-        INTERROGATION_STARTED = 'interrogation_started', 'Interrogation Started'
+        REVIEW = 'review', 'Review'
+        ARREST_AND_INTERROGATION = 'arrest_and_interrogation', 'Arrest and Interrogation'
         PRE_TRIAL_PREPARATION = 'pre_trial_preparation', 'Pre-trial Preparation'
         TRIAL_HELD = 'trial_held', 'Trial Held'
         CLOSED = 'closed', 'Closed'
@@ -573,12 +574,6 @@ class Suspect(models.Model):
 
         if new_status == self.Status.ARRESTED:
             self.arrest_date = timezone.now()
-            # Update case status to INTERROGATION_STARTED on first arrest
-            if self.case and self.case.status != BaseCase.Status.INTERROGATION_STARTED:
-                BaseCase.objects.filter(pk=self.case.pk).update(
-                    status=BaseCase.Status.INTERROGATION_STARTED,
-                    updated_at=timezone.now()
-                )
 
         self.save(update_fields=['status', 'arrest_date', 'updated_at'])
 

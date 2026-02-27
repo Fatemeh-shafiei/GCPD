@@ -76,12 +76,12 @@ class UserManager(BaseUserManager):
 
 phone_validator = RegexValidator(
     regex=r'^\d{10,15}$',
-    message="شماره تماس باید بین ۱۰ تا ۱۵ رقم عددی باشد."
+    message="Invalid phone number"
 )
 
 national_id_validator = RegexValidator(
     regex=r'^\d{10}$',
-    message="کد ملی باید دقیقاً ۱۰ رقم عددی باشد."
+    message="Invalid national ID"
 )
 
 class User(AbstractBaseUser, PermissionsMixin):

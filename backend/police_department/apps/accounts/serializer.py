@@ -58,12 +58,12 @@ class UserSerializer(serializers.ModelSerializer):
     
     def validate_phone(self, value):
         if not re.match(r'^\d{10,15}$', value):
-            raise serializers.ValidationError("شماره تماس باید بین ۱۰ تا ۱۵ رقم عددی باشد.")
+            raise serializers.ValidationError("Invalid phone number")
         return value
 
     def validate_national_id(self, value):
         if not re.match(r'^\d{10}$', value):
-            raise serializers.ValidationError("کد ملی باید دقیقاً ۱۰ رقم عددی باشد.")
+            raise serializers.ValidationError("Invalid national ID")
         return value
 
 

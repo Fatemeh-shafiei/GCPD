@@ -95,7 +95,7 @@ class CreateComplainantRequestTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
 
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.public_case = complaint.case
         self.public_case.is_public = True
         self.public_case.save()
         self.public_case.complainants.add(self.existing_complainant)
@@ -109,7 +109,7 @@ class CreateComplainantRequestTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
 
-        self.private_case = ComplaintCase.create_from_complaint(complaint=complaint2)
+        self.private_case = complaint2.case
         self.private_case.is_public = False
         self.private_case.save()
 
@@ -153,7 +153,7 @@ class CreateComplainantRequestTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        test_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        test_case = complaint.case
         test_case.is_public = True
         test_case.save()
         
@@ -279,7 +279,7 @@ class NoCadetAvailableTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.public_case = complaint.case
         self.public_case.is_public = True
         self.public_case.save()
 
@@ -357,7 +357,7 @@ class ReviewComplainantRequestTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case = complaint.case
         self.case.is_public = True
         self.case.save()
         
@@ -510,7 +510,7 @@ class ComplainantRequestListViewTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case = complaint.case
         self.case.is_public = True
         self.case.save()
         
