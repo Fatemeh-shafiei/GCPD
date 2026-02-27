@@ -5,13 +5,14 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from apps.cases.models import Suspect, BaseCase
-from apps.cases.permissions import IsPoliceUser, IsDetective
+from apps.cases.permissions import IsPoliceUser, IsDetective, CanArrestSuspect
 from apps.cases.serializers.suspect_serializers import (
     SuspectListSerializer,
     SuspectDetailSerializer,
     SuspectCreateSerializer,
     SuspectUpdateSerializer,
     SuspectWantedSerializer,
+    SuspectArrestSerializer,
 )
 from apps.cases.views.case_views import CaseResolutionMixin
 
@@ -199,6 +200,61 @@ class SuspectUpdateView(generics.UpdateAPIView):
 
         try:
             self.perform_update(serializer)
+        except ValidationError as exc:
+            detail = getattr(exc, "message_dict", None) or getattr(
+                exc, "messages", None
+            ) or str(exc)
+            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class SuspectArrestView(generics.UpdateAPIView):
+    """
+    Arrest a suspect by police officer or patrol officer.
+    
+    Only allows arresting suspects in WANTED or INTENSE_WANTED status.
+    The officer must be assigned to the case.
+    """
+    permission_classes = [permissions.IsAuthenticated, CanArrestSuspect]
+    serializer_class = SuspectArrestSerializer
+    queryset = Suspect.objects.select_related("user", "case")
+
+    def get_object(self):
+        """
+        Retrieve suspect and verify officer is assigned to the case.
+        """
+        obj = super().get_object()
+        user = self.request.user
+
+        # Check if user is police officer or patrol officer assigned to this case
+        is_police_officer = (
+            user.main_role.has_perm('cases.can_be_police_officer') and
+            obj.case.police_officer_id == user.id
+        )
+        is_patrol_officer = (
+            user.main_role.has_perm('cases.can_be_patrol_officer') and
+            obj.case.patrol_officer_id == user.id
+        )
+
+        if not (is_police_officer or is_patrol_officer):
+            raise PermissionDenied(
+                "Only police officer or patrol officer assigned to this case can arrest the suspect."
+            )
+
+        return obj
+
+    def update(self, request, *args, **kwargs):
+        """
+        Handle suspect arrest with proper error handling.
+        """
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            serializer.save()
         except ValidationError as exc:
             detail = getattr(exc, "message_dict", None) or getattr(
                 exc, "messages", None
