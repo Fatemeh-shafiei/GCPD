@@ -340,6 +340,8 @@ class InterrogationScoreAPITests(TestCase):
         self.assertIsNotNone(interrogation)
         self.assertEqual(interrogation.status, Interrogation.Status.PENDING)
         self.assertEqual(suspect_obj.status, Suspect.Status.PENDING_INTERROGATION)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, self.case.Status.INTERROGATION_STARTED)
 
     def test_chief_cannot_approve_when_not_their_turn(self):
         self.client.force_authenticate(user=self.chief)
