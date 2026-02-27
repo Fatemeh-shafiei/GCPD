@@ -222,3 +222,191 @@ export async function getComplaintForResubmission(
   );
   return handleResponse<Complaint>(response);
 }
+
+// ============================================================================
+// Evidence API Functions
+// ============================================================================
+
+import type {
+  Evidence,
+  CreateEvidencePayload,
+  CoronerBiologicalEvidence,
+  CoronerAssignedEvidence,
+} from "../types/evidence";
+
+/**
+ * Create evidence (supports both JSON and multipart/form-data for file uploads)
+ */
+export async function createEvidence(
+  payload: CreateEvidencePayload,
+  files?: Record<string, File>,
+): Promise<Evidence> {
+  const token = getAuthToken();
+  const headers: HeadersInit = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  let body: BodyInit;
+
+  if (files && Object.keys(files).length > 0) {
+    // Use FormData for file uploads
+    const formData = new FormData();
+
+    // Add all payload fields
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== null && value !== undefined) {
+        if (typeof value === "object" && !(value instanceof File)) {
+          formData.append(key, JSON.stringify(value));
+        } else {
+          formData.append(key, value as any);
+        }
+      }
+    });
+
+    // Add additional files
+    Object.entries(files).forEach(([key, file]) => {
+      if (file) {
+        formData.append(key, file);
+      }
+    });
+
+    body = formData;
+    // Don't set Content-Type - browser will set it with boundary
+  } else {
+    // Use JSON for simple payloads
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(payload);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/evidence/`, {
+    method: "POST",
+    headers,
+    body,
+  });
+  return handleResponse<Evidence>(response);
+}
+
+/**
+ * Get all evidence for a specific case
+ */
+export async function getCaseEvidence(caseId: number): Promise<Evidence[]> {
+  const response = await fetch(`${API_BASE_URL}/evidence/case/${caseId}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Evidence[]>(response);
+}
+
+/**
+ * Get single evidence by ID
+ */
+export async function getEvidence(id: number): Promise<Evidence> {
+  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Evidence>(response);
+}
+
+/**
+ * Update evidence (partial update)
+ */
+export async function updateEvidence(
+  id: number,
+  payload: Partial<{ title: string; description: string }>,
+): Promise<Evidence> {
+  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+    method: "PATCH",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<Evidence>(response);
+}
+
+/**
+ * Delete evidence
+ */
+export async function deleteEvidence(id: number): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/evidence/${id}/`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<{ message: string }>(response);
+}
+
+/**
+ * Upload additional attachments to evidence
+ */
+export async function uploadEvidenceAttachments(
+  evidenceId: number,
+  files: File[],
+  kind?: string,
+): Promise<any[]> {
+  const token = getAuthToken();
+  const formData = new FormData();
+
+  files.forEach((file) => {
+    formData.append("files", file);
+  });
+
+  if (kind) {
+    formData.append("kind", kind);
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/evidence/${evidenceId}/attachments/`,
+    {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    },
+  );
+  return handleResponse<any[]>(response);
+}
+
+// ============================================================================
+// Coroner Evidence API Functions
+// ============================================================================
+
+/**
+ * Get biological evidence assigned to the current coroner
+ */
+export async function getCoronerAssignedEvidence(): Promise<
+  CoronerAssignedEvidence[]
+> {
+  const response = await fetch(`${API_BASE_URL}/evidence/coroner/assigned/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CoronerAssignedEvidence[]>(response);
+}
+
+/**
+ * Get/update biological evidence (coroner only)
+ */
+export async function getCoronerEvidence(
+  id: number,
+): Promise<CoronerBiologicalEvidence> {
+  const response = await fetch(`${API_BASE_URL}/evidence/coroner/${id}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CoronerBiologicalEvidence>(response);
+}
+
+/**
+ * Update biological evidence (coroner only)
+ */
+export async function updateCoronerEvidence(
+  id: number,
+  payload: Partial<{
+    dna_result: string;
+    database_match: number | null;
+    coroner_notes: string;
+  }>,
+): Promise<CoronerBiologicalEvidence> {
+  const response = await fetch(`${API_BASE_URL}/evidence/coroner/${id}/`, {
+    method: "PATCH",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CoronerBiologicalEvidence>(response);
+}

@@ -10,6 +10,17 @@ import {
   ComplaintsPage,
   ComplaintDetailPage,
 } from "./pages/complaints";
+import {
+  EvidenceListPage,
+  EvidenceTypeSelector,
+  WitnessTestimonyForm,
+  BiologicalEvidenceForm,
+  VehicleEvidenceForm,
+  DocumentEvidenceForm,
+  OtherEvidenceForm,
+  EvidenceDetailPage,
+  CoronerEvidencePage,
+} from "./pages/evidence";
 
 function App() {
   const { isAuthenticated } = useAuth();
@@ -28,6 +39,29 @@ function App() {
                 <Route
                   path="complaints/:id"
                   element={<ComplaintDetailPage />}
+                />
+                <Route path="cases/:caseId/evidence">
+                  <Route index element={<EvidenceListPage />} />
+                  <Route path="new" element={<EvidenceTypeSelector />} />
+                  <Route
+                    path="new/testimony"
+                    element={<WitnessTestimonyForm />}
+                  />
+                  <Route
+                    path="new/biological"
+                    element={<BiologicalEvidenceForm />}
+                  />
+                  <Route path="new/vehicle" element={<VehicleEvidenceForm />} />
+                  <Route
+                    path="new/identification"
+                    element={<DocumentEvidenceForm />}
+                  />
+                  <Route path="new/other" element={<OtherEvidenceForm />} />
+                  <Route path=":evidenceId" element={<EvidenceDetailPage />} />
+                </Route>
+                <Route
+                  path="coroner/evidence"
+                  element={<CoronerEvidencePage />}
                 />
               </Route>
             </>
