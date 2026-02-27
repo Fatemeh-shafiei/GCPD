@@ -55,16 +55,18 @@ class CaseComplainantRequestCreateView(ValidationErrorResponseMixin, generics.Cr
         """
         # Find a random active cadet
         cadet = User.objects.filter(
-            groups__name='Cadet',
+            main_role__group__permissions__codename='review_complainant_request',
             is_active=True
         ).order_by('?').first()
-        
+
         if not cadet:
             raise ValidationError(
-                "No cadet available to review requests. Please try again later."
+                "No reviewer available to review requests. Please try again later."
             )
-        
-        serializer.save(assigned_cadet=cadet)
+
+        # Add cadet to context so serializer can use it
+        serializer.context['assigned_cadet'] = cadet
+        serializer.save()
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
