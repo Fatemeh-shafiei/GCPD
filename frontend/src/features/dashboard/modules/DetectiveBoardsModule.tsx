@@ -34,7 +34,7 @@ export function DetectiveBoardsModule(_props: DashboardModuleProps) {
         });
       }
     };
-    fetchData();
+    void fetchData();
     return () => {
       isMounted = false;
     };

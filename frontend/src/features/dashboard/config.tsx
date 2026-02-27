@@ -1,9 +1,4 @@
-import {
-  isCadet,
-  isCoroner,
-  isDetective,
-  isReviewingOfficer,
-} from "../../types/roles";
+import { isCadet, isCoroner, isDetective, isReviewingOfficer } from "../../types/roles";
 import type { DashboardModuleDefinition } from "./types";
 import type { User } from "../../store/authStore";
 import {
@@ -11,6 +6,7 @@ import {
   MyComplaintsModule,
   ComplaintReviewModule,
   CoronerEvidenceModule,
+  CasesModule,
   DetectiveBoardsModule,
   IntensePursuitModule,
 } from "./modules";
@@ -39,6 +35,15 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     icon: <FileTextOutlined />,
     isVisible: baseVisibility,
     render: ({ user }) => <MyComplaintsModule user={user} />,
+  },
+  {
+    id: "my-cases",
+    title: "Cases",
+    description:
+      "Quick access to cases you are assigned to or involved in as a complainant.",
+    icon: <OrderedListOutlined />,
+    isVisible: baseVisibility,
+    render: ({ user }) => <CasesModule user={user} />,
   },
   {
     id: "complaint-review",
