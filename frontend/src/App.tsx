@@ -7,6 +7,7 @@ import { useAuth } from "./store/authStore";
 import { useEffect } from "react";
 import { getUserProfile, refreshAccessToken } from "./lib/api";
 import DashboardLayout from "./layouts/DashboardLayout";
+import DashboardPage from "./pages/dashboard";
 import {
   FileComplaintPage,
   ComplaintsPage,
@@ -60,7 +61,7 @@ function App() {
           {isAuthenticated ? (
             <>
               <Route path="/dashboard" element={<DashboardLayout />}>
-                <Route index element={<div>Dashboard</div>} />
+                <Route index element={<DashboardPage />} />
                 <Route path="complaints/file" element={<FileComplaintPage />} />
                 <Route path="complaints" element={<ComplaintsPage />} />
                 <Route
