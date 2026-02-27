@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   BookOutlined,
   CheckCircleOutlined,
@@ -12,15 +13,25 @@ import {
   TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Button, Card, Col, Flex, Row, Statistic, Tag, Typography } from "antd";
+import {
+  Button,
+  Card,
+  Col,
+  Flex,
+  Row,
+  Skeleton,
+  Statistic,
+  Tag,
+  Typography,
+} from "antd";
+import {
+  getActiveStaffCount,
+  getActiveUsersCount,
+  getSolvedCasesCount,
+  type SolvedCasesCount,
+} from "../../lib/api";
 
 const { Title, Paragraph, Text } = Typography;
-
-const statistics = {
-  solvedCases: 1247,
-  employees: 358,
-  activeCases: 89,
-};
 
 const policeRanks = [
   {
@@ -67,6 +78,51 @@ const policeRanks = [
 ];
 
 export default function HomePage() {
+  const [solvedCases, setSolvedCases] = useState<number | null>(null);
+  const [activeOfficers, setActiveOfficers] = useState<number | null>(null);
+  const [activeUsers, setActiveUsers] = useState<number | null>(null);
+  const [loadingStatistics, setLoadingStatistics] = useState(false);
+  const [statisticsError, setStatisticsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadStatistics = async () => {
+      try {
+        setLoadingStatistics(true);
+        setStatisticsError(null);
+
+        const [activeUsers, activeStaff, solvedCases]: [
+          number,
+          number,
+          SolvedCasesCount,
+        ] = await Promise.all([
+          getActiveUsersCount(),
+          getActiveStaffCount(),
+          getSolvedCasesCount(),
+        ]);
+
+        if (!isMounted) return;
+
+        setSolvedCases(solvedCases.count);
+        setActiveOfficers(activeStaff);
+        setActiveUsers(activeUsers);
+      } catch (error) {
+        if (!isMounted) return;
+        setStatisticsError("Unable to load live department statistics.");
+      } finally {
+        if (!isMounted) return;
+        setLoadingStatistics(false);
+      }
+    };
+
+    void loadStatistics();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   return (
     <div className="min-h-screen">
       <section className="relative overflow-hidden py-20 px-4">
@@ -84,6 +140,9 @@ export default function HomePage() {
             manage cases, evidence, and investigations with our modern web-based
             platform.
           </Paragraph>
+          {statisticsError && (
+            <Text type="danger">{statisticsError}</Text>
+          )}
           <Flex gap="middle" justify="center" className="flex-wrap">
             <Button type="primary" size="large" icon={<FileTextOutlined />}>
               File a Complaint
@@ -103,32 +162,59 @@ export default function HomePage() {
           <Row gutter={[24, 24]} justify="center">
             <Col xs={24} sm={8}>
               <Card>
-                <Statistic
-                  title="Solved Cases"
-                  value={statistics.solvedCases}
-                  prefix={<CheckCircleOutlined className="text-success" />}
-                  classNames={{ content: "text-success" }}
-                />
+                {solvedCases === null ? (
+                  <div className="flex flex-col items-center">
+                    <Skeleton.Input
+                      active
+                      style={{ width: 120, marginTop: 8, marginBottom: 8 }}
+                    />
+                  </div>
+                ) : (
+                  <Statistic
+                    title="Solved Cases"
+                    value={solvedCases}
+                    prefix={<CheckCircleOutlined className="text-success" />}
+                    classNames={{ content: "text-success" }}
+                  />
+                )}
               </Card>
             </Col>
             <Col xs={24} sm={8}>
               <Card>
-                <Statistic
-                  title="Active Officers"
-                  value={statistics.employees}
-                  prefix={<TeamOutlined className="text-info" />}
-                  classNames={{ content: "text-info" }}
-                />
+                {activeOfficers === null ? (
+                  <div className="flex flex-col items-center">
+                    <Skeleton.Input
+                      active
+                      style={{ width: 120, marginTop: 8, marginBottom: 8 }}
+                    />
+                  </div>
+                ) : (
+                  <Statistic
+                    title="Active Staff"
+                    value={activeOfficers}
+                    prefix={<TeamOutlined className="text-info" />}
+                    classNames={{ content: "text-info" }}
+                  />
+                )}
               </Card>
             </Col>
             <Col xs={24} sm={8}>
               <Card>
-                <Statistic
-                  title="Active Cases"
-                  value={statistics.activeCases}
-                  prefix={<EyeOutlined className="text-warning" />}
-                  classNames={{ content: "text-warning" }}
-                />
+                {activeUsers === null ? (
+                  <div className="flex flex-col items-center">
+                    <Skeleton.Input
+                      active
+                      style={{ width: 120, marginTop: 8, marginBottom: 8 }}
+                    />
+                  </div>
+                ) : (
+                  <Statistic
+                    title="Active Users"
+                    value={activeUsers}
+                    prefix={<EyeOutlined className="text-warning" />}
+                    classNames={{ content: "text-warning" }}
+                  />
+                )}
               </Card>
             </Col>
           </Row>

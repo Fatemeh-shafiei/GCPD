@@ -11,8 +11,8 @@ import {
   Modal,
   Segmented,
   Select,
+  Skeleton,
   Space,
-  Spin,
   Tag,
   Typography,
   message,
@@ -427,7 +427,13 @@ export default function DetectiveBoardPage() {
   if (loading) {
     return (
       <Card>
-        <Spin tip="Loading detective board..." size="large" />
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Space>
+            <Skeleton.Button active style={{ width: 140 }} />
+            <Skeleton.Input active style={{ width: 220 }} />
+          </Space>
+          <Skeleton active paragraph={{ rows: 4 }} />
+        </Space>
       </Card>
     );
   }
