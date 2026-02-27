@@ -455,8 +455,8 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
 
         Supported fields:
         - captain_id: requires `cases.assign_captain`
-        - detective_id: requires `cases.assign_detective` and requester is case captain
-        - sergeant_id: requires `cases.assign_sergeant` and requester is case captain
+        - detective_id: requires `cases.assign_detective`, `cases.assign_captain`, or requester is case captain
+        - sergeant_id: requires `cases.assign_sergeant`, `cases.assign_captain`, or requester is case captain
         - police_officer_id: requester is case detective
         - patrol_officer_id: requester is case detective
         """
@@ -471,16 +471,24 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
 
         # Detective assignment
         if "detective_id" in data:
-            if not user.main_role.has_perm("cases.assign_detective") and case.captain_id != user.id:
+            if (
+                not user.main_role.has_perm("cases.assign_detective")
+                and not user.main_role.has_perm("cases.assign_captain")
+                and case.captain_id != user.id
+            ):
                 raise PermissionDenied(
-                    "You need either assign_detective permission or be the case captain."
+                    "You need assign_detective/assign_captain permission, or be the case captain."
                 )
 
         # Sergeant assignment
         if "sergeant_id" in data:
-            if not user.main_role.has_perm("cases.assign_sergeant") and case.captain_id != user.id:
+            if (
+                not user.main_role.has_perm("cases.assign_sergeant")
+                and not user.main_role.has_perm("cases.assign_captain")
+                and case.captain_id != user.id
+            ):
                 raise PermissionDenied(
-                    "You need either assign_sergent permission or be the case captain."
+                    "You need assign_sergeant/assign_captain permission, or be the case captain."
                 )
 
         # Police officer assignment

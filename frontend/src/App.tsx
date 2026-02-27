@@ -14,7 +14,7 @@ import {
   ComplaintDetailPage,
 } from "./pages/complaints";
 import { IntensePursuitPage } from "./pages/intensePursuit";
-import { CasesListPage } from "./pages/cases";
+import { CasesListPage, CaseDetailPage } from "./pages/cases";
 import {
   EvidenceListPage,
   EvidenceTypeSelector,
@@ -108,6 +108,7 @@ function App() {
                   path="cases/:caseId/board"
                   element={<DetectiveBoardPage />}
                 />
+                <Route path="cases/:caseId" element={<CaseDetailPage />} />
               </Route>
             </>
           ) : (

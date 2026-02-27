@@ -136,13 +136,21 @@ class BaseCase(models.Model):
         return self
 
 
-    def assign_detective(self, user, assigned_by):        
-        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_detective")):
-            raise ValidationError("Only the case captain can assign a detective")
-        
+    def assign_detective(self, user, assigned_by):
+        can_assign_detective = (
+            assigned_by
+            and (
+                assigned_by == self.captain
+                or assigned_by.main_role.has_perm("cases.assign_detective")
+                or assigned_by.main_role.has_perm("cases.assign_captain")
+            )
+        )
+        if not can_assign_detective:
+            raise ValidationError("Only the case captain or chief can assign a detective")
+
         if not user.main_role.has_perm('cases.can_be_detective'):
             raise ValidationError(f"User {user.username} is not qualified to be a detective")
-        
+
         if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
             raise ValidationError(f"Cannot assign detective in {self.status} status")
 
@@ -152,19 +160,27 @@ class BaseCase(models.Model):
         if self.sergeant:
             self.status = self.Status.INVESTIGATION_BY_DETECTIVE
             self.save(update_fields=['status', 'updated_at'])
-    
+
         return self
-    
-    def assign_sergeant(self, user, assigned_by):        
-        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_sergeant")):
-            raise ValidationError("Only the case captain can assign a sergeant")
-        
+
+    def assign_sergeant(self, user, assigned_by):
+        can_assign_sergeant = (
+            assigned_by
+            and (
+                assigned_by == self.captain
+                or assigned_by.main_role.has_perm("cases.assign_sergeant")
+                or assigned_by.main_role.has_perm("cases.assign_captain")
+            )
+        )
+        if not can_assign_sergeant:
+            raise ValidationError("Only the case captain or chief can assign a sergeant")
+
         if not user.main_role.has_perm('cases.can_be_sergeant'):
             raise ValidationError(f"User {user.username} is not qualified to be a sergeant")
-        
+
         if self.status != self.Status.UNDER_CAPTAIN_REVIEW:
             raise ValidationError(f"Cannot assign sergeant in {self.status} status")
-        
+
         self.sergeant = user
         self.save(update_fields=['sergeant', 'updated_at'])
 
@@ -190,24 +206,31 @@ class BaseCase(models.Model):
         return self
     
     def update_detective(self, new_detective, updated_by):
-        if not updated_by.main_role.has_perm('cases.assign_detective'):
+        if not (
+            updated_by.main_role.has_perm('cases.assign_detective')
+            or updated_by.main_role.has_perm('cases.assign_captain')
+            or updated_by == self.captain
+        ):
             raise ValidationError("You don't have permission to change detective")
-        
+
         if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
             raise ValidationError(f"Cannot change detective in {self.status} status")
-        
+
         self.detective = new_detective
         self.save(update_fields=['detective', 'updated_at'])
         return self
 
-
     def update_sergeant(self, new_sergeant, updated_by):
-        if not updated_by.main_role.has_perm('cases.assign_sergeant'):
+        if not (
+            updated_by.main_role.has_perm('cases.assign_sergeant')
+            or updated_by.main_role.has_perm('cases.assign_captain')
+            or updated_by == self.captain
+        ):
             raise ValidationError("You don't have permission to change sergeant")
-        
+
         if self.status not in [self.Status.INVESTIGATION_BY_DETECTIVE, self.Status.SUSPECT_ASSIGNED]:
             raise ValidationError(f"Cannot change sergeant in {self.status} status")
-        
+
         self.sergeant = new_sergeant
         self.save(update_fields=['sergeant', 'updated_at'])
         return self

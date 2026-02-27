@@ -284,6 +284,45 @@ export interface CaseSummary {
   created_at: string;
 }
 
+export interface CasePublicUser extends RawPublicUser {}
+
+export interface CaseComplaintBrief {
+  id: number;
+  text: string;
+  status: string;
+  created_at: string;
+}
+
+export interface CaseDetail {
+  id: number;
+  title: string;
+  status: string;
+  description?: string;
+  location?: string;
+  case_type?: string;
+  is_public?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  occurred_at?: string | null;
+  complainants_count?: number;
+  suspects_count?: number;
+  captain_name?: string | null;
+  detective_name?: string | null;
+  sergeant_name?: string | null;
+  detective?: CasePublicUser | null;
+  sergeant?: CasePublicUser | null;
+  captain?: CasePublicUser | null;
+  police_officer?: CasePublicUser | null;
+  patrol_officer?: CasePublicUser | null;
+  reporting_officer?: CasePublicUser | null;
+  complainants?: CasePublicUser[];
+  suspects?: Array<Record<string, any>>;
+  complaint?: CaseComplaintBrief | null;
+  notes?: string;
+  [key: string]: any;
+}
+
+
 interface RawPublicUser {
   id: number;
   username: string;
@@ -404,13 +443,107 @@ export async function getMyComplainantCases(): Promise<CaseSummary[]> {
 }
 
 /**
+ * Get public cases (requires authentication in current backend setup).
+ */
+export async function getPublicCases(): Promise<CaseSummary[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/public/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<CaseSummary[]>(response);
+}
+
+/**
+ * Get complainant requests created by the current user.
+ */
+export interface ComplainantRequestSummary {
+  id: number;
+  case_id: number;
+  case_title?: string;
+  reason: string;
+  status: string;
+  created_at: string;
+}
+
+export async function getMyComplainantRequests(): Promise<
+  ComplainantRequestSummary[]
+> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/complainant-requests/my/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<ComplainantRequestSummary[]>(response);
+}
+
+/**
+ * Update case status through the unified case update endpoint.
+ */
+export async function updateCaseStatus(
+  caseId: number,
+  payload: { status: string; rejection_reason?: string },
+): Promise<any> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<any>(response);
+}
+
+/**
+ * Toggle case public/private visibility.
+ */
+export async function updateCaseVisibility(
+  caseId: number,
+  isPublic: boolean,
+): Promise<{ is_public: boolean }> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ is_public: isPublic }),
+    },
+  );
+  return handleResponse<{ is_public: boolean }>(response);
+}
+
+/**
+ * Update case role assignments through the unified case update endpoint.
+ */
+export async function updateCaseAssignments(
+  caseId: number,
+  payload: Partial<{
+    captain_id: number;
+    detective_id: number;
+    sergeant_id: number;
+    police_officer_id: number;
+    patrol_officer_id: number;
+  }>,
+): Promise<any> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<any>(response);
+}
+
+/**
  * Get full case detail by id (access level decided by backend).
  */
-export async function getCaseDetail(caseId: number): Promise<any> {
+export async function getCaseDetail(caseId: number): Promise<CaseDetail> {
   const response = await authorizedFetch(`${API_BASE_URL}/cases/${caseId}/`, {
     headers: getAuthHeaders(),
   });
-  return handleResponse<any>(response);
+  return handleResponse<CaseDetail>(response);
 }
 
 /**
