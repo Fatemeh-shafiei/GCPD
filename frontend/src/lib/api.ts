@@ -1,5 +1,13 @@
-import { getAuthToken } from "../store/authStore";
+import { getAuthToken, getRefreshToken } from "../store/authStore";
 import type { UserRole } from "../types/roles";
+import type {
+  Board,
+  BoardConnection,
+  BoardItem,
+  CreateBoardConnectionPayload,
+  CreateBoardItemPayload,
+  UpdateBoardItemPayload,
+} from "../types/board";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
@@ -23,6 +31,10 @@ export interface LoginResponse {
   refresh: string;
   access: string;
   user: User;
+}
+
+export interface RefreshTokenResponse {
+  access: string;
 }
 
 export interface SignupPayload {
@@ -101,6 +113,30 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
     body: JSON.stringify(payload),
   });
   return handleResponse<LoginResponse>(response);
+}
+
+export async function refreshAccessToken(): Promise<RefreshTokenResponse> {
+  const refresh = getRefreshToken();
+  if (!refresh) {
+    throw new Error("No refresh token available");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/accounts/refresh/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ refresh }),
+  });
+
+  return handleResponse<RefreshTokenResponse>(response);
+}
+
+export async function getUserProfile(): Promise<User> {
+  const response = await fetch(`${API_BASE_URL}/accounts/me/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<User>(response);
 }
 
 export async function signup(payload: SignupPayload): Promise<User> {
@@ -409,4 +445,159 @@ export async function updateCoronerEvidence(
     body: JSON.stringify(payload),
   });
   return handleResponse<CoronerBiologicalEvidence>(response);
+}
+
+// ============================================================================
+// Detective Board API Functions
+// ============================================================================
+
+/**
+ * Get all boards visible to the current detective.
+ */
+export async function getBoards(): Promise<Board[]> {
+  const response = await fetch(`${API_BASE_URL}/board/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Board[]>(response);
+}
+
+/**
+ * Get board by id.
+ */
+export async function getBoard(id: number): Promise<Board> {
+  const response = await fetch(`${API_BASE_URL}/board/${id}/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Board>(response);
+}
+
+/**
+ * Resolve board by case id from detective-visible boards.
+ */
+export async function getBoardByCaseId(caseId: number): Promise<Board | null> {
+  const boards = await getBoards();
+  return boards.find((board) => board.case === caseId) ?? null;
+}
+
+/**
+ * Get board items.
+ */
+export async function getBoardItems(boardId: number): Promise<BoardItem[]> {
+  const response = await fetch(`${API_BASE_URL}/board/${boardId}/board-items/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<BoardItem[]>(response);
+}
+
+/**
+ * Create a board item.
+ */
+export async function createBoardItem(
+  boardId: number,
+  payload: CreateBoardItemPayload,
+): Promise<BoardItem> {
+  const response = await fetch(`${API_BASE_URL}/board/${boardId}/board-items/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      board: boardId,
+      ...payload,
+    }),
+  });
+  return handleResponse<BoardItem>(response);
+}
+
+/**
+ * Update a board item.
+ */
+export async function updateBoardItem(
+  boardId: number,
+  itemId: number,
+  payload: UpdateBoardItemPayload,
+): Promise<BoardItem> {
+  const response = await fetch(
+    `${API_BASE_URL}/board/${boardId}/board-items/${itemId}/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<BoardItem>(response);
+}
+
+/**
+ * Delete a board item.
+ */
+export async function deleteBoardItem(
+  boardId: number,
+  itemId: number,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/board/${boardId}/board-items/${itemId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    },
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || errorData.message || `HTTP ${response.status}`,
+    );
+  }
+}
+
+/**
+ * Get board connections.
+ */
+export async function getBoardConnections(
+  boardId: number,
+): Promise<BoardConnection[]> {
+  const response = await fetch(`${API_BASE_URL}/board/${boardId}/connections/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<BoardConnection[]>(response);
+}
+
+/**
+ * Create board connection.
+ */
+export async function createBoardConnection(
+  boardId: number,
+  payload: CreateBoardConnectionPayload,
+): Promise<BoardConnection> {
+  const response = await fetch(`${API_BASE_URL}/board/${boardId}/connections/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      board: boardId,
+      ...payload,
+    }),
+  });
+  return handleResponse<BoardConnection>(response);
+}
+
+/**
+ * Delete board connection.
+ */
+export async function deleteBoardConnection(
+  boardId: number,
+  connectionId: number,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/board/${boardId}/connections/${connectionId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    },
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || errorData.message || `HTTP ${response.status}`,
+    );
+  }
 }

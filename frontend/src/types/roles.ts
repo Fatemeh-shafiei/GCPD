@@ -134,6 +134,13 @@ export const isCoroner = (role: UserRole | null | undefined): boolean => {
 };
 
 /**
+ * Helper to check if user is a detective
+ */
+export const isDetective = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.DETECTIVE;
+};
+
+/**
  * Helper to check if user can access coroner evidence
  */
 export const canAccessCoronerEvidence = (
