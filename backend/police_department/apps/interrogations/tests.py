@@ -40,6 +40,13 @@ class InterrogationScoreAPITests(TestCase):
             sergeant=self.sergeant,
             captain=self.captain,
         )
+        self.suspect_record = Suspect.objects.create(
+            case=self.case,
+            user=self.suspect,
+            status=Suspect.Status.PENDING_INTERROGATION,
+            crime_level=2,
+            notes="Interrogation started",
+        )
 
         self.interrogation = Interrogation.objects.create(
             suspect=self.suspect,
@@ -246,8 +253,10 @@ class InterrogationScoreAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.interrogation.refresh_from_db()
+        self.suspect_record.refresh_from_db()
         self.assertEqual(self.interrogation.status, Interrogation.Status.APPROVED)
         self.assertEqual(self.interrogation.chief_note, "Chief approved")
+        self.assertEqual(self.suspect_record.status, Suspect.Status.PRE_TRIAL)
         self.assertEqual(response.data["status"], Interrogation.Status.APPROVED)
         self.assertEqual(response.data["chief_note"], "Chief approved")
 
@@ -272,19 +281,67 @@ class InterrogationScoreAPITests(TestCase):
         self.assertEqual(self.interrogation.location, original_location)
         self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
 
-    def test_captain_patch_requires_approve_true(self):
+    def test_captain_can_reject_and_suspect_becomes_interrogation_acquitted(self):
         self.client.force_authenticate(user=self.detective)
         self.client.post(self.url, {"score": 8}, format="json")
         self.client.force_authenticate(user=self.sergeant)
         self.client.post(self.url, {"score": 9}, format="json")
 
         self.client.force_authenticate(user=self.captain)
-        response = self.client.patch(self.approve_url, {"approve": False}, format="json")
+        response = self.client.patch(
+            self.approve_url,
+            {"approve": False, "note": "Not enough consistency in interrogation."},
+            format="json",
+        )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("approve", response.data)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.interrogation.refresh_from_db()
-        self.assertEqual(self.interrogation.status, Interrogation.Status.CAPTAIN_REVIEW)
+        self.suspect_record.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.COMPLETED)
+        self.assertEqual(self.interrogation.captain_note, "Not enough consistency in interrogation.")
+        self.assertEqual(self.suspect_record.status, Suspect.Status.INTERROGATION_ACQUITTED)
+
+    def test_chief_can_reject_and_suspect_becomes_interrogation_acquitted(self):
+        self.client.force_authenticate(user=self.detective)
+        self.client.post(self.url, {"score": 8}, format="json")
+        self.client.force_authenticate(user=self.sergeant)
+        self.client.post(self.url, {"score": 9}, format="json")
+        self.client.force_authenticate(user=self.captain)
+        self.client.patch(self.approve_url, {"approve": True, "note": "Send to chief"}, format="json")
+
+        self.client.force_authenticate(user=self.chief)
+        response = self.client.patch(
+            self.approve_url,
+            {"approve": False, "note": "Chief rejected after final review."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.interrogation.refresh_from_db()
+        self.suspect_record.refresh_from_db()
+        self.assertEqual(self.interrogation.status, Interrogation.Status.COMPLETED)
+        self.assertEqual(self.interrogation.chief_note, "Chief rejected after final review.")
+        self.assertEqual(self.suspect_record.status, Suspect.Status.INTERROGATION_ACQUITTED)
+
+    def test_auto_created_interrogation_moves_suspect_to_pending_interrogation(self):
+        auto_suspect_user = self._create_user("auto_suspect", 21)
+        suspect_obj = Suspect.objects.create(
+            case=self.case,
+            user=auto_suspect_user,
+            status=Suspect.Status.UNDER_DETECTIVE_INVESTIGATION,
+            crime_level=2,
+            notes="auto interrogation test",
+        )
+        suspect_obj.status = Suspect.Status.ARRESTED
+        suspect_obj.save(update_fields=["status", "updated_at"])
+
+        suspect_obj.refresh_from_db()
+        interrogation = Interrogation.objects.filter(case=self.case, suspect=auto_suspect_user).order_by("-id").first()
+        self.assertIsNotNone(interrogation)
+        self.assertEqual(interrogation.status, Interrogation.Status.PENDING)
+        self.assertEqual(suspect_obj.status, Suspect.Status.PENDING_INTERROGATION)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, self.case.Status.INTERROGATION_STARTED)
 
     def test_chief_cannot_approve_when_not_their_turn(self):
         self.client.force_authenticate(user=self.chief)

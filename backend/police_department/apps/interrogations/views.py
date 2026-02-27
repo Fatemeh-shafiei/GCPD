@@ -103,16 +103,16 @@ class InterrogationViewSet(viewsets.ModelViewSet):
         return base_qs.filter(visibility_q).distinct()
 
     @extend_schema(
-        summary="Captain approval (PATCH interrogation)",
+        summary="Captain/Chief decision (PATCH interrogation)",
         request=InterrogationCaptainApprovalSerializer,
         responses=InterrogationDetailSerializer,
         description=(
-            "Captain approval is handled on the interrogation resource itself. "
+            "Captain/chief decision is handled on the interrogation resource itself. "
             "Only the assigned case captain (Captain group) can call this endpoint, "
-            "and only when interrogation status is `captain_review`. "
-            "Payload must include `approve=true` and may include an optional `note`. "
+            "and only when interrogation status is `captain_review` (chief uses `chief_review`). "
+            "Payload must include `approve` (true/false) and may include an optional `note`. "
             "No other interrogation fields are accepted. "
-            "Status transition to `chief_review` is performed by signal after save."
+            "Status transitions and suspect-state synchronization are performed by signals."
         ),
     )
     def partial_update(self, request, *args, **kwargs):
@@ -120,9 +120,9 @@ class InterrogationViewSet(viewsets.ModelViewSet):
         Captain/Chief approval on the interrogation resource.
 
         PATCH payload supports:
-        - `approve` (required, must be true)
+        - `approve` (required, true for approval / false for rejection)
         - `note` (optional): saved into `captain_note` or `chief_note` based on turn.
-        Approval is only allowed when it is the caller's turn (captain_review/chief_review).
+        Decision is only allowed when it is the caller's turn (captain_review/chief_review).
         """
         interrogation = self.get_object()
         unexpected_fields = set(request.data.keys()) - {"approve", "note"}
@@ -150,10 +150,17 @@ class InterrogationViewSet(viewsets.ModelViewSet):
             and interrogation.status == Interrogation.Status.CHIEF_REVIEW
         )
 
+        decision = serializer.validated_data["approve"]
         if is_captain_turn:
-            interrogation._captain_approval_submitted = True
+            if decision:
+                interrogation._captain_approval_submitted = True
+            else:
+                interrogation._captain_rejection_submitted = True
         elif is_chief_turn:
-            interrogation._chief_approval_submitted = True
+            if decision:
+                interrogation._chief_approval_submitted = True
+            else:
+                interrogation._chief_rejection_submitted = True
 
         if "note" in serializer.validated_data:
             if is_captain_turn:
