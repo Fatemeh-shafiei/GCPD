@@ -159,9 +159,21 @@ def create_interrogation_when_suspect_arrested(sender, instance, **kwargs):
 @receiver(post_save, sender=Interrogation)
 def move_suspect_to_pending_when_interrogation_begins(sender, instance, created, **kwargs):
     """
-    When interrogation starts (record created), move suspect to pending_interrogation.
+    When interrogation starts (record created), move suspect to pending_interrogation
+    and move case to INTERROGATION_STARTED.
     """
     if not created:
         return
+
+    if instance.case_id:
+        BaseCase.objects.filter(pk=instance.case_id).exclude(
+            status__in=[
+                BaseCase.Status.INTERROGATION_STARTED,
+                BaseCase.Status.PRE_TRIAL_PREPARATION,
+                BaseCase.Status.TRIAL_HELD,
+                BaseCase.Status.CLOSED,
+            ]
+        ).update(status=BaseCase.Status.INTERROGATION_STARTED)
+
     suspect_obj = _get_case_suspect_record(instance)
     _transition_suspect_if_needed(suspect_obj, Suspect.Status.PENDING_INTERROGATION)
