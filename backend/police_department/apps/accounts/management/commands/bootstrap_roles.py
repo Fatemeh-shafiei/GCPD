@@ -28,6 +28,8 @@ RBAC = {
             "rewards.view_reward",
             "rewards.lookup_reward_by_code",
             "rewards.deactivate_reward_code",
+            "cases.can_be_police_officer",
+            "cases.approve_crime_scene"
         ],
     },
     "Patrol Officer": {
@@ -39,6 +41,8 @@ RBAC = {
             "complaints.submit_complaint",
             "complaints.edit_complaint",
             "rewards.lookup_reward_by_code",
+            "cases.can_be_patrol_officer",
+            "cases.approve_crime_scene",
         ],
     },
     "Cadet": {
@@ -46,6 +50,7 @@ RBAC = {
             "complaints.review_complaint",
             "complaints.submit_complaint",
             "complaints.edit_complaint",
+            "cases.review_complainant_request",
         ],
     },
     "Detective": {
@@ -63,6 +68,13 @@ RBAC = {
             "rewards.convert_reward_report_to_evidence",
             "rewards.view_reward",
             "rewards.lookup_reward_by_code",
+            "cases.can_be_detective",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
+            "cases.add_suspect_to_case",
+            "cases.edit_suspect_info",
         ],
     },
     "Sergeant": {
@@ -73,13 +85,21 @@ RBAC = {
             "interrogations.score_interrogation",
             "rewards.lookup_reward_by_code",
 
+            "cases.can_be_sergeant",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Judge": {
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
-           
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Chief": {
@@ -91,6 +111,17 @@ RBAC = {
             "interrogations.review_interrogation",
             "interrogations.approve_interrogation",
             "rewards.lookup_reward_by_code",
+            "cases.assign_captain",
+            "cases.approve_crime_scene",
+            "cases.change_case_public_status",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
+            "cases.view_all_complainant_requests",
+            "cases.view_all_case_details",
+            "cases.assign_detective",
+            "cases.assign_sergeant",
         ],
     },
     "Captain": {
@@ -101,6 +132,12 @@ RBAC = {
             "complaints.edit_complaint",
             "rewards.lookup_reward_by_code",
 
+            "cases.can_be_captain",
+            "cases.approve_crime_scene",
+            "cases.view_case_history",
+            "cases.approve_crime_scene",
+            "cases.view_suspects",
+            "cases.view_suspect_history",
         ],
     },
     "Coroner": {

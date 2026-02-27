@@ -1,14 +1,19 @@
+import os
+import uuid
 from django.db import models
 from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.core.validators import FileExtensionValidator
+
 
 # TODO: cannot transition if ... is null
 
 class BaseCase(models.Model):
     title = models.CharField(max_length=200)
-    description = models.TextField(blank=True) 
+    description = models.TextField(blank=True)
+    notes = models.TextField(blank=True)  
     location = models.CharField(max_length=255)
     occurred_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -133,7 +138,7 @@ class BaseCase(models.Model):
 
 
     def assign_detective(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_detective")):
             raise ValidationError("Only the case captain can assign a detective")
         
         if not user.main_role.has_perm('cases.can_be_detective'):
@@ -152,7 +157,7 @@ class BaseCase(models.Model):
         return self
     
     def assign_sergeant(self, user, assigned_by):        
-        if not assigned_by or assigned_by != self.captain: # Optional: or has access to hard assign
+        if not assigned_by or (assigned_by != self.captain and not assigned_by.main_role.has_perm("cases.assign_sergeant")):
             raise ValidationError("Only the case captain can assign a sergeant")
         
         if not user.main_role.has_perm('cases.can_be_sergeant'):
@@ -265,6 +270,7 @@ class BaseCase(models.Model):
             ("change_case_public_status", "Can change case public status"),
             ("can_be_police_officer", "Can be assigned as police officer"),
             ("can_be_patrol_officer", "Can be assigned as patrol officer"),
+            ("view_all_case_details" , "View all case details")
         ]
 
     def __str__(self):
@@ -387,6 +393,11 @@ class CrimeSceneCase(BaseCase):
                 ("approve_crime_scene", "Can approve crime scene case"), 
         ]
 
+def suspect_photo_path(instance, filename):
+    ext = filename.split('.')[-1]
+    filename = f"{uuid.uuid4()}.{ext}"
+    return os.path.join('suspects', filename)
+
 
 class Suspect(models.Model):
     
@@ -449,11 +460,17 @@ class Suspect(models.Model):
         help_text="Additional notes about the suspect"
     )
     
-    photo_url = models.URLField(
+    photo = models.ImageField(
+        upload_to=suspect_photo_path,
+        null=True,
         blank=True,
-        verbose_name="Photo URL",
-        help_text="URL to suspect's photo"
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=['jpg', 'jpeg', 'png', 'gif']
+            )
+        ],
     )
+    
     
     created_at = models.DateTimeField(
         auto_now_add=True,
@@ -484,17 +501,11 @@ class Suspect(models.Model):
         permissions = [
             # View permissions
             ("view_suspects", "Can view suspects list"),
-            ("view_suspect_details", "Can view suspect details"),
             ("view_suspect_history", "Can view suspect status history"),
             
             # Add/Edit permissions
             ("add_suspect_to_case", "Can add suspect to case"),
             ("edit_suspect_info", "Can edit suspect information"),
-            
-            # Status change permissions
-            ("decide_investigation", "Can decide investigation outcome (acquit or send to sergeant)"),
-            ("mark_suspect_wanted", "Can mark suspect as wanted"),
-            ("mark_suspect_arrested", "Can mark suspect as arrested"),
             
         ]
 
@@ -586,7 +597,7 @@ class Suspect(models.Model):
         
         
     def save(self, *args, **kwargs):
-        self.full_clean() 
+        self.clean() 
         super().save(*args, **kwargs) 
 
 
@@ -656,6 +667,7 @@ class ComplainantRequest(models.Model):
         verbose_name_plural = "Complainant Requests"
         permissions = [
             ("review_complainant_request", "Can review complainant requests"),
+            ("view_all_complainant_requests", "View all complainant requests")
         ]
         ordering = ['-created_at']
 
