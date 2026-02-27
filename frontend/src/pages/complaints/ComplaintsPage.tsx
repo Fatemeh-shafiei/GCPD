@@ -10,7 +10,7 @@ import {
   Tabs,
   Badge,
   Empty,
-  Spin,
+  Skeleton,
   Alert,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -125,7 +125,7 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
 
   if (loading) {
     return (
-      <Spin size="large" style={{ display: "block", margin: "40px auto" }} />
+      <Skeleton active paragraph={{ rows: 5 }} />
     );
   }
 

@@ -7,7 +7,6 @@ import {
   Space,
   Tag,
   Empty,
-  Spin,
   Alert,
   Modal,
   Form,
@@ -174,7 +173,10 @@ export default function CoronerEvidencePage() {
   if (loading) {
     return (
       <Card>
-        <Spin tip="Loading evidence..." size="large" />
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Skeleton active title={{ width: 260 }} paragraph={{ rows: 2 }} />
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </Space>
       </Card>
     );
   }
