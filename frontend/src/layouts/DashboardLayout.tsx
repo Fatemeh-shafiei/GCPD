@@ -18,9 +18,11 @@ import {
   LogoutOutlined,
   FileTextOutlined,
   OrderedListOutlined,
+  ExperimentOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
+import { canReviewEvidence, isCoroner } from "../types/roles";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -43,12 +45,37 @@ const menuItems = [
   },
 ];
 
+// Dynamic menu items based on user role
+const getRoleBasedMenuItems = (userRole: any) => {
+  const items = [...menuItems];
+
+  // Add evidence menu for users who can review evidence
+  // Note: This would typically link to a cases list, but for now we'll add it conditionally
+  if (canReviewEvidence(userRole)) {
+    // In a real app, this would link to a cases list page
+    // For now, we're just enabling the evidence routes
+  }
+
+  // Add coroner-specific menu
+  if (isCoroner(userRole)) {
+    items.push({
+      key: "/dashboard/coroner/evidence",
+      icon: <ExperimentOutlined />,
+      label: "Biological Evidence Review",
+    });
+  }
+
+  return items;
+};
+
 export default function DashboardLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const currentMenuItems = getRoleBasedMenuItems(user?.main_role);
 
   const handleMenuClick = ({ key }: { key: string }) => {
     navigate(key);
@@ -82,7 +109,7 @@ export default function DashboardLayout() {
         className="bg-transparent border-0"
         mode="inline"
         selectedKeys={[location.pathname]}
-        items={menuItems}
+        items={currentMenuItems}
         onClick={handleMenuClick}
       />
     </div>

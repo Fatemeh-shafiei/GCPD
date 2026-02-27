@@ -84,3 +84,90 @@ export const canFileComplaint = (
   // All users can file complaints
   return true;
 };
+
+/**
+ * Helper to check if user can submit evidence
+ * Based on backend RBAC (bootstrap_roles.py):
+ * - Police Officer: evidence.submit_evidence
+ * - Patrol Officer: evidence.submit_evidence
+ *
+ * Note: Detective can review evidence but NOT submit (they use detective board)
+ * Other ranks (Sergeant, Captain, Chief) supervise but don't directly submit evidence
+ */
+export const canSubmitEvidence = (
+  role: UserRole | null | undefined,
+): boolean => {
+  if (!role) return false;
+  const submittingRoles: UserRole[] = [
+    UserRole.POLICE_OFFICER,
+    UserRole.PATROL_OFFICER,
+  ];
+  return submittingRoles.includes(role);
+};
+
+/**
+ * Helper to check if user can review evidence
+ * Based on backend RBAC (bootstrap_roles.py):
+ * - Police Officer: evidence.review_evidence
+ * - Patrol Officer: evidence.review_evidence
+ * - Detective: evidence.review_evidence
+ */
+export const canReviewEvidence = (
+  role: UserRole | null | undefined,
+): boolean => {
+  if (!role) return false;
+  const reviewingRoles: UserRole[] = [
+    UserRole.POLICE_OFFICER,
+    UserRole.PATROL_OFFICER,
+    UserRole.DETECTIVE,
+  ];
+  return reviewingRoles.includes(role);
+};
+
+/**
+ * Helper to check if user is a coroner
+ * Coroner has special permissions for biological evidence
+ * Based on backend: evidence.coroner_view_evidence
+ */
+export const isCoroner = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.CORONER;
+};
+
+/**
+ * Helper to check if user can access coroner evidence
+ */
+export const canAccessCoronerEvidence = (
+  role: UserRole | null | undefined,
+): boolean => {
+  return isCoroner(role);
+};
+
+/**
+ * Helper to check if user has authority over all evidence (chief)
+ * Based on backend: evidence.authority_view_evidence
+ */
+export const hasEvidenceAuthority = (
+  role: UserRole | null | undefined,
+): boolean => {
+  return role === UserRole.CHIEF;
+};
+
+/**
+ * Get user-friendly role name
+ */
+export const getRoleName = (role: UserRole | null | undefined): string => {
+  if (!role) return "Unknown";
+  const roleNames: Record<UserRole, string> = {
+    [UserRole.CITIZEN]: "Citizen",
+    [UserRole.POLICE_OFFICER]: "Police Officer",
+    [UserRole.PATROL_OFFICER]: "Patrol Officer",
+    [UserRole.CADET]: "Cadet",
+    [UserRole.DETECTIVE]: "Detective",
+    [UserRole.SERGEANT]: "Sergeant",
+    [UserRole.JUDGE]: "Judge",
+    [UserRole.CHIEF]: "Police Chief",
+    [UserRole.CAPTAIN]: "Captain",
+    [UserRole.CORONER]: "Coroner",
+  };
+  return roleNames[role];
+};
