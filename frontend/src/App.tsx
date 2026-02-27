@@ -26,6 +26,7 @@ import {
   CoronerEvidencePage,
 } from "./pages/evidence";
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
+import { AdminPanelPage } from "./pages/admin";
 
 function App() {
   const { isAuthenticated, setAuth, accessToken, refreshToken, logout } =
@@ -97,6 +98,7 @@ function App() {
                   element={<IntensePursuitPage />}
                 />
                 <Route path="boards" element={<BoardsPage />} />
+                <Route path="admin" element={<AdminPanelPage />} />
                 <Route
                   path="cases/:caseId/board"
                   element={<DetectiveBoardPage />}

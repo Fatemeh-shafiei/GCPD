@@ -19,6 +19,7 @@ import {
   FileTextOutlined,
   OrderedListOutlined,
   ExperimentOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
@@ -50,9 +51,14 @@ const menuItems = [
   },
 ];
 
+function normalizeRole(role: unknown): string {
+  return String(role ?? "").trim().toLowerCase();
+}
+
 // Dynamic menu items based on user role
 const getRoleBasedMenuItems = (userRole: any) => {
   const items = [...menuItems];
+  const normalizedRole = normalizeRole(userRole);
 
   // Add evidence menu for users who can review evidence
   // Note: This would typically link to a cases list, but for now we'll add it conditionally
@@ -75,6 +81,17 @@ const getRoleBasedMenuItems = (userRole: any) => {
       key: "/dashboard/boards",
       icon: <DashboardOutlined />,
       label: "Detective Boards",
+    });
+  }
+
+  if (
+    normalizedRole.includes("chief") ||
+    normalizedRole.includes("captain")
+  ) {
+    items.push({
+      key: "/dashboard/admin",
+      icon: <SettingOutlined />,
+      label: "Admin Panel",
     });
   }
 
