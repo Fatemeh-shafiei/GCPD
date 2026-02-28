@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Card, List, Skeleton, Alert, Button, Tag, Space, Typography } from "antd";
+import {
+  Card,
+  List,
+  Skeleton,
+  Alert,
+  Button,
+  Tag,
+  Space,
+  Typography,
+  Grid,
+} from "antd";
 import { Link } from "react-router";
 import dayjs from "dayjs";
 import type { DashboardModuleProps } from "../types";
@@ -7,6 +17,7 @@ import { getMyCases, getMyComplainantCases, type CaseSummary } from "../../../li
 import { getCaseStatusColor, getCaseStatusLabel } from "../../../types/cases";
 
 const { Text } = Typography;
+const { useBreakpoint } = Grid;
 
 interface CasesState {
   loading: boolean;
@@ -31,6 +42,7 @@ function isForbidden(message: string): boolean {
 }
 
 export function CasesModule(_props: DashboardModuleProps) {
+  const screens = useBreakpoint();
   const [state, setState] = useState<CasesState>({
     loading: true,
     error: null,
@@ -86,15 +98,71 @@ export function CasesModule(_props: DashboardModuleProps) {
 
   const hasAnyCases =
     state.policeCases.length > 0 || state.complainantCases.length > 0;
+  const isCompact = !screens.md;
+  const titleFontSize = isCompact ? 15 : 16;
+  const metaFontSize = isCompact ? 12 : 13;
+
+  const renderCaseRow = (item: CaseSummary) => (
+    <List.Item style={{ paddingBlock: 14 }}>
+      <div
+        style={{
+          width: "100%",
+          display: "flex",
+          flexDirection: isCompact ? "column" : "row",
+          alignItems: isCompact ? "flex-start" : "center",
+          justifyContent: "space-between",
+          gap: isCompact ? 8 : 12,
+        }}
+      >
+        <Space
+          direction="vertical"
+          size={4}
+          style={{
+            minWidth: 0,
+            flex: "1 1 auto",
+          }}
+        >
+          <Space size={[8, 6]} wrap>
+            <Text
+              strong
+              style={{
+                fontSize: titleFontSize,
+                lineHeight: 1.35,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {item.title || `Case #${item.id}`}
+            </Text>
+            <Tag color={getCaseStatusColor(item.status)}>
+              {getCaseStatusLabel(item.status)}
+            </Tag>
+          </Space>
+          <Text type="secondary" style={{ fontSize: metaFontSize }}>
+            {item.location || "No location"} · {dayjs(item.created_at).format("YYYY-MM-DD")}
+          </Text>
+        </Space>
+
+        <Space
+          split={<Text type="secondary">|</Text>}
+          size={isCompact ? 6 : 10}
+          wrap
+          style={{ whiteSpace: "nowrap" }}
+        >
+          <Link to={`/dashboard/cases/${item.id}`}>View</Link>
+          <Link to={`/dashboard/cases/${item.id}/report`}>Report</Link>
+        </Space>
+      </div>
+    </List.Item>
+  );
 
   return (
     <Card
       title="My Cases"
       bordered={false}
       extra={
-        <Button size="small">
-          <Link to="/dashboard/cases">Open Cases</Link>
-        </Button>
+        <Link to="/dashboard/cases">
+          <Button size="small">Open Cases</Button>
+        </Link>
       }
     >
       {state.error && (
@@ -123,35 +191,7 @@ export function CasesModule(_props: DashboardModuleProps) {
               <List
                 size="small"
                 dataSource={state.policeCases}
-                renderItem={(item) => (
-                  <List.Item
-                    actions={[
-                      <Link key="view" to={`/dashboard/cases/${item.id}`}>
-                        View
-                      </Link>,
-                      <Link key="report" to={`/dashboard/cases/${item.id}/report`}>
-                        Report
-                      </Link>,
-                    ]}
-                  >
-                    <List.Item.Meta
-                      title={
-                        <Space>
-                          <span>{item.title || `Case #${item.id}`}</span>
-                          <Tag color={getCaseStatusColor(item.status)}>
-                            {getCaseStatusLabel(item.status)}
-                          </Tag>
-                        </Space>
-                      }
-                      description={
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {item.location || "No location"} ·{" "}
-                          {dayjs(item.created_at).format("YYYY-MM-DD")}
-                        </Text>
-                      }
-                    />
-                  </List.Item>
-                )}
+                renderItem={renderCaseRow}
               />
             </>
           )}
@@ -167,35 +207,7 @@ export function CasesModule(_props: DashboardModuleProps) {
               <List
                 size="small"
                 dataSource={state.complainantCases}
-                renderItem={(item) => (
-                  <List.Item
-                    actions={[
-                      <Link key="view" to={`/dashboard/cases/${item.id}`}>
-                        View
-                      </Link>,
-                      <Link key="report" to={`/dashboard/cases/${item.id}/report`}>
-                        Report
-                      </Link>,
-                    ]}
-                  >
-                    <List.Item.Meta
-                      title={
-                        <Space>
-                          <span>{item.title || `Case #${item.id}`}</span>
-                          <Tag color={getCaseStatusColor(item.status)}>
-                            {getCaseStatusLabel(item.status)}
-                          </Tag>
-                        </Space>
-                      }
-                      description={
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {item.location || "No location"} ·{" "}
-                          {dayjs(item.created_at).format("YYYY-MM-DD")}
-                        </Text>
-                      }
-                    />
-                  </List.Item>
-                )}
+                renderItem={renderCaseRow}
               />
             </>
           )}

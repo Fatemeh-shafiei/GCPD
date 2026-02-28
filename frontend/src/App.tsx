@@ -3,7 +3,7 @@ import HomePage from "./pages/home";
 import LoginPage from "./pages/login";
 import SignupPage from "./pages/signup";
 import AntProvider from "./providers/AntProvider";
-import { useAuth } from "./store/authStore";
+import { useAuth, useAuthStore } from "./store/authStore";
 import { useEffect } from "react";
 import { getUserProfile, refreshAccessToken } from "./lib/api";
 import DashboardLayout from "./layouts/DashboardLayout";
@@ -15,6 +15,7 @@ import {
 } from "./pages/complaints";
 import { IntensePursuitPage } from "./pages/intensePursuit";
 import { CasesListPage, CaseDetailPage } from "./pages/cases";
+import { InterrogationsPage } from "./pages/interrogations";
 import {
   EvidenceListPage,
   EvidenceTypeSelector,
@@ -50,8 +51,10 @@ function App() {
           const { access } = await refreshAccessToken();
           nextAccessToken = access;
         }
-        const freshUser = await getUserProfile();
-        setAuth(nextAccessToken, refreshToken, freshUser);
+        const freshUser = await getUserProfile(nextAccessToken || undefined);
+        const latestAccessToken =
+          useAuthStore.getState().accessToken || nextAccessToken;
+        setAuth(latestAccessToken, refreshToken, freshUser);
       } catch {
         logout();
       }
@@ -106,6 +109,10 @@ function App() {
                 <Route
                   path="intense-pursuit"
                   element={<IntensePursuitPage />}
+                />
+                <Route
+                  path="interrogations"
+                  element={<InterrogationsPage />}
                 />
                 <Route path="boards" element={<BoardsPage />} />
                 <Route

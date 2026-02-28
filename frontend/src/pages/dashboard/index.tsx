@@ -1,17 +1,27 @@
 import { useMemo } from "react";
-import { Typography, Empty, Masonry } from "antd";
+import { Typography, Empty, Masonry, Grid } from "antd";
 import { useAuth } from "../../store/authStore";
 import { DASHBOARD_MODULES } from "../../features/dashboard/config";
 
 const { Title, Paragraph } = Typography;
+const { useBreakpoint } = Grid;
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const screens = useBreakpoint();
 
   const visibleModules = useMemo(() => {
     if (!user) return [];
     return DASHBOARD_MODULES.filter((module) => module.isVisible(user));
   }, [user]);
+
+  const moduleBoxHeight = useMemo(() => {
+    if (!screens.md) return undefined;
+    if (screens.xxl) return 320;
+    if (screens.xl) return 300;
+    if (screens.lg) return 320;
+    return 290;
+  }, [screens.md, screens.lg, screens.xl, screens.xxl]);
 
   if (!user) {
     return (
@@ -40,12 +50,18 @@ export default function DashboardPage() {
           gutter={[16, 16]}
           items={visibleModules.map((module) => ({
             key: module.id,
-            children: module.render({ user }),
-            data: null
+            children: (
+              <div
+                className="dashboard-module-shell"
+                style={moduleBoxHeight ? { height: moduleBoxHeight } : undefined}
+              >
+                {module.render({ user })}
+              </div>
+            ),
+            data: null,
           }))}
         />
       )}
     </div>
   );
 }
-

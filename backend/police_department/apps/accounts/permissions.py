@@ -3,12 +3,19 @@ from rest_framework.permissions import BasePermission
 
 def HasPerm(required_perm: str):
     class _HasPerm(BasePermission):
+        @staticmethod
+        def _has_required_permission(user) -> bool:
+            if not user or not user.is_authenticated:
+                return False
+            if user.is_superuser:
+                return True
+            role = getattr(user, "main_role", None)
+            return bool(role and role.has_perm(required_perm))
+
         def has_permission(self, request, view):
-            user = request.user
-            return bool(user and user.is_authenticated and user.main_role.has_perm(required_perm))
+            return self._has_required_permission(request.user)
 
         def has_object_permission(self, request, view, obj):
-            user = request.user
-            return bool(user and user.is_authenticated and user.main_role.has_perm(required_perm))
+            return self._has_required_permission(request.user)
 
     return _HasPerm

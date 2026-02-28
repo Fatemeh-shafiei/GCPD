@@ -20,7 +20,9 @@ import {
 import { ArrowLeftOutlined, FileSearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
+  arrestSuspect,
   getCaseDetail,
+  getCaseSuspects,
   updateCaseAssignments,
   updateCaseStatus,
   updateCaseVisibility,
@@ -45,6 +47,11 @@ function fullName(user?: CasePublicUser | null): string {
 function formatDate(value?: string | null): string {
   if (!value) return "-";
   return dayjs(value).format("YYYY-MM-DD HH:mm");
+}
+
+function isArrestableStatus(status?: string | null): boolean {
+  const normalized = (status ?? "").toLowerCase();
+  return normalized === "wanted" || normalized === "intense_wanted";
 }
 
 function getSuspectName(suspect: Record<string, any>): string {
@@ -81,6 +88,9 @@ export default function CaseDetailPage() {
   const { user } = useAuth();
 
   const [data, setData] = useState<CaseDetail | null>(null);
+  const [caseSuspects, setCaseSuspects] = useState<Record<string, any>[] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -91,12 +101,18 @@ export default function CaseDetailPage() {
     null,
   );
   const [assignmentUserId, setAssignmentUserId] = useState("");
+  const [arrestModalOpen, setArrestModalOpen] = useState(false);
+  const [arrestTarget, setArrestTarget] = useState<Record<string, any> | null>(
+    null,
+  );
+  const [arrestNotes, setArrestNotes] = useState("");
 
   const parsedCaseId = Number(caseId);
 
   const loadData = async () => {
     if (!parsedCaseId || Number.isNaN(parsedCaseId)) {
       setError("Invalid case id.");
+      setCaseSuspects(null);
       setLoading(false);
       return;
     }
@@ -106,10 +122,27 @@ export default function CaseDetailPage() {
     try {
       const caseData = await getCaseDetail(parsedCaseId);
       setData(caseData);
+      try {
+        const suspectsData = await getCaseSuspects(parsedCaseId);
+        setCaseSuspects(suspectsData);
+      } catch {
+        setCaseSuspects(
+          Array.isArray((caseData as any)?.suspects)
+            ? ((caseData as any).suspects as Record<string, any>[])
+            : null,
+        );
+      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to load case details.";
       setError(msg);
+      setCaseSuspects(null);
+      console.error("[CaseDetailPage] loadData failed", {
+        caseId: parsedCaseId,
+        message: msg,
+        userId: user?.id,
+        role: user?.main_role,
+      });
     } finally {
       setLoading(false);
     }
@@ -132,7 +165,10 @@ export default function CaseDetailPage() {
     ].filter((entry) => entry.value !== "Not assigned");
   }, [data]);
 
-  const suspects = Array.isArray(data?.suspects) ? data.suspects : [];
+  const suspects = useMemo(() => {
+    if (Array.isArray(caseSuspects)) return caseSuspects;
+    return Array.isArray(data?.suspects) ? data.suspects : [];
+  }, [caseSuspects, data]);
   const complainants = Array.isArray(data?.complainants) ? data.complainants : [];
 
   const isAssignedDetective =
@@ -155,6 +191,28 @@ export default function CaseDetailPage() {
   const isDetective =
     normalizedRole === UserRole.DETECTIVE.toLowerCase() ||
     normalizedRole.includes("detective");
+  const isSergeant =
+    normalizedRole === UserRole.SERGEANT.toLowerCase();
+  const isPoliceOfficer =
+    normalizedRole === UserRole.POLICE_OFFICER.toLowerCase() ||
+    normalizedRole.includes("police officer");
+  const isPatrolOfficer =
+    normalizedRole === UserRole.PATROL_OFFICER.toLowerCase() ||
+    normalizedRole.includes("patrol officer");
+  const isAssignedPoliceOfficer =
+    !!data && !!user && data.police_officer?.id === user.id;
+  const isAssignedPatrolOfficer =
+    !!data && !!user && data.patrol_officer?.id === user.id;
+  const isRelatedOfficer =
+    isAssignedDetective ||
+    isAssignedSergeant ||
+    isAssignedCaptain ||
+    isAssignedPoliceOfficer ||
+    isAssignedPatrolOfficer;
+  const canViewSuspectsSection = isRelatedOfficer || isChief;
+  const canArrestAsAssignedOfficer =
+    (isPoliceOfficer && isAssignedPoliceOfficer) ||
+    (isPatrolOfficer && isAssignedPatrolOfficer);
 
   const canSubmitToSergeant =
     isDetective &&
@@ -162,37 +220,27 @@ export default function CaseDetailPage() {
     data?.status === "investigation_by_detective";
 
   const canSergeantStartInterrogation =
-    normalizedRole === UserRole.SERGEANT.toLowerCase() &&
+    isSergeant &&
     isAssignedSergeant &&
     data?.status === "suspect_assigned";
 
-  const canToggleVisibility =
-    isCaptain || isChief;
+  const canToggleVisibility = isCaptain || isChief;
 
   const canUpdateCaptainInStatus =
     !!data &&
     !["closed", "pre_trial_preparation", "trial_held"].includes(data.status);
 
-  const canUpdateInvestigationAssignmentsInStatus =
-    !!data &&
-    [
-      "under_captain_review",
-      "investigation_by_detective",
-      "suspect_assigned",
-    ].includes(data.status);
+  const isUnderCaptainReview = data?.status === "under_captain_review";
 
-  const canAssignCaptain =
-    isChief && canUpdateCaptainInStatus;
+  const canAssignCaptain = isChief && canUpdateCaptainInStatus && !isUnderCaptainReview;
+  
 
   const canAssignDetective =
-    ((isChief && canUpdateInvestigationAssignmentsInStatus) ||
-      ((isCaptain && isAssignedCaptain) &&
-        data?.status === "under_captain_review"));
+    (isChief || (isCaptain && isAssignedCaptain)) && isUnderCaptainReview;
 
   const canAssignSergeant =
-    ((isChief && canUpdateInvestigationAssignmentsInStatus) ||
-      ((isCaptain && isAssignedCaptain) &&
-        data?.status === "under_captain_review"));
+    isUnderCaptainReview &&
+    (isChief || (isCaptain && isAssignedCaptain));
 
   const canAssignPoliceOfficer =
     isDetective &&
@@ -203,6 +251,102 @@ export default function CaseDetailPage() {
     isDetective &&
     isAssignedDetective &&
     data?.status === "investigation_by_detective";
+
+  const canAccessCaseEvidence = canReviewEvidence(user?.main_role);
+  const canArrestSuspect = (suspect: Record<string, any>) =>
+    canArrestAsAssignedOfficer && isArrestableStatus(suspect?.status);
+
+  useEffect(() => {
+    if (!user || !data) {
+      console.log("[CaseDetailPage] action-visibility skipped", {
+        hasUser: !!user,
+        hasData: !!data,
+        caseId: parsedCaseId,
+        loading,
+        error,
+        role: user?.main_role,
+      });
+      return;
+    }
+    console.log(
+      `[CaseDetailPage] isChief=${isChief} canAssignDetective=${canAssignDetective}`,
+      {
+        role: user.main_role,
+        caseStatus: data.status,
+        isAssignedCaptain,
+        isUnderCaptainReview,
+      },
+    );
+    console.log("[CaseDetailPage] action-visibility", {
+      userId: user.id,
+      username: user.username,
+      role: user.main_role,
+      normalizedRole,
+      caseId: data.id,
+      caseStatus: data.status,
+      isAssignedCaptain,
+      isAssignedDetective,
+      isAssignedSergeant,
+      checks: {
+        isChief,
+        isCaptain,
+        isDetective,
+        isSergeant,
+        isPoliceOfficer,
+        isPatrolOfficer,
+        isAssignedPoliceOfficer,
+        isAssignedPatrolOfficer,
+        isRelatedOfficer,
+        canViewSuspectsSection,
+        canArrestAsAssignedOfficer,
+        isUnderCaptainReview,
+        canUpdateCaptainInStatus,
+      },
+      actions: {
+        canAssignCaptain,
+        canAssignDetective,
+        canAssignSergeant,
+        canAssignPoliceOfficer,
+        canAssignPatrolOfficer,
+        canToggleVisibility,
+        canSubmitToSergeant,
+        canSergeantStartInterrogation,
+        canAccessCaseEvidence,
+      },
+    });
+  }, [
+    user,
+    data,
+    parsedCaseId,
+    loading,
+    error,
+    normalizedRole,
+    isAssignedCaptain,
+    isAssignedDetective,
+    isAssignedSergeant,
+    isChief,
+    isCaptain,
+    isDetective,
+    isSergeant,
+    isPoliceOfficer,
+    isPatrolOfficer,
+    isAssignedPoliceOfficer,
+    isAssignedPatrolOfficer,
+    isRelatedOfficer,
+    canViewSuspectsSection,
+    canArrestAsAssignedOfficer,
+    isUnderCaptainReview,
+    canUpdateCaptainInStatus,
+    canAssignCaptain,
+    canAssignDetective,
+    canAssignSergeant,
+    canAssignPoliceOfficer,
+    canAssignPatrolOfficer,
+    canToggleVisibility,
+    canSubmitToSergeant,
+    canSergeantStartInterrogation,
+    canAccessCaseEvidence,
+  ]);
 
   const handleStatusAction = async (
     nextStatus: string,
@@ -278,6 +422,31 @@ export default function CaseDetailPage() {
     }
   };
 
+  const openArrestModal = (suspect: Record<string, any>) => {
+    setArrestTarget(suspect);
+    setArrestNotes("");
+    setArrestModalOpen(true);
+  };
+
+  const handleArrestSubmit = async () => {
+    if (!arrestTarget?.id) return;
+    setActionLoading(true);
+    try {
+      const notes = arrestNotes.trim();
+      await arrestSuspect(Number(arrestTarget.id), notes ? { notes } : {});
+      message.success(`Suspect ${getSuspectName(arrestTarget)} arrested.`);
+      setArrestModalOpen(false);
+      setArrestTarget(null);
+      setArrestNotes("");
+      await loadData();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to arrest suspect.";
+      message.error(msg);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (loading) {
     return (
       <Card>
@@ -324,7 +493,7 @@ export default function CaseDetailPage() {
           >
             Back
           </Button>
-          {canReviewEvidence(user?.main_role) && (
+          {canAccessCaseEvidence && (
             <Button
               type="primary"
               size={screens.md ? "middle" : "small"}
@@ -432,7 +601,7 @@ export default function CaseDetailPage() {
                 Assign Captain
               </Button>
             )}
-
+            
             {canAssignDetective && (
               <Button
                 loading={actionLoading}
@@ -535,17 +704,44 @@ export default function CaseDetailPage() {
       )}
 
       <Divider>Suspects</Divider>
-      {suspects.length === 0 ? (
+      {!canViewSuspectsSection ? (
+        <Alert
+          type="info"
+          showIcon
+          message="Suspect list is visible only to officers assigned to this case."
+        />
+      ) : suspects.length === 0 ? (
         <Empty description="No suspect list available in your current access level." />
       ) : (
         <List
           size="small"
           dataSource={suspects}
           renderItem={(suspect: Record<string, any>) => (
-            <List.Item>
+            <List.Item
+              actions={
+                canArrestSuspect(suspect)
+                  ? [
+                      <Button
+                        key="arrest"
+                        type="primary"
+                        danger
+                        size="small"
+                        loading={actionLoading && arrestTarget?.id === suspect.id}
+                        onClick={() => openArrestModal(suspect)}
+                      >
+                        Arrest
+                      </Button>,
+                    ]
+                  : undefined
+              }
+            >
               <Space>
                 <Text strong>{getSuspectName(suspect)}</Text>
-                {suspect.status && <Tag>{suspect.status}</Tag>}
+                {suspect.status && (
+                  <Tag color={isArrestableStatus(suspect.status) ? "red" : "default"}>
+                    {String(suspect.status).replace(/_/g, " ")}
+                  </Tag>
+                )}
                 {suspect.crime_level && (
                   <Tag color="red">Level {suspect.crime_level}</Tag>
                 )}
@@ -623,6 +819,35 @@ export default function CaseDetailPage() {
           placeholder="e.g. 12"
           style={{ marginTop: 12 }}
         />
+      </Modal>
+
+      <Modal
+        title="Arrest Suspect"
+        open={arrestModalOpen}
+        onCancel={() => {
+          setArrestModalOpen(false);
+          setArrestTarget(null);
+          setArrestNotes("");
+        }}
+        onOk={handleArrestSubmit}
+        okText="Confirm Arrest"
+        okButtonProps={{ danger: true, loading: actionLoading }}
+      >
+        <Space direction="vertical" size={8} style={{ width: "100%" }}>
+          <Text>
+            You are about to arrest{" "}
+            <Text strong>{arrestTarget ? getSuspectName(arrestTarget) : "this suspect"}</Text>.
+          </Text>
+          <Text type="secondary">
+            Optional arrest notes will be appended to suspect notes.
+          </Text>
+          <Input.TextArea
+            rows={4}
+            value={arrestNotes}
+            onChange={(event) => setArrestNotes(event.target.value)}
+            placeholder="Arrest notes (optional)..."
+          />
+        </Space>
       </Modal>
     </Card>
   );

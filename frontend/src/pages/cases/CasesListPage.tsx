@@ -40,6 +40,8 @@ export default function CasesListPage() {
   const [error, setError] = useState<string | null>(null);
   const [policeCases, setPoliceCases] = useState<CaseSummary[]>([]);
   const [complainantCases, setComplainantCases] = useState<CaseSummary[]>([]);
+  const sectionTableHeight = screens.xl ? 430 : screens.md ? 360 : 300;
+  const tableScrollX = screens.md ? 1100 : 900;
 
   useEffect(() => {
     const loadCases = async () => {
@@ -131,7 +133,7 @@ export default function CasesListPage() {
       key: "actions",
       width: 260,
       render: (_, record: CaseSummary) => (
-        <Space wrap>
+        <Space wrap={false} style={{ whiteSpace: "nowrap" }}>
           <Button
             size={screens.md ? "middle" : "small"}
             onClick={() => navigate(`/dashboard/cases/${record.id}`)}
@@ -251,7 +253,7 @@ export default function CasesListPage() {
                 dataSource={section.cases}
                 rowKey="id"
                 size={screens.md ? "middle" : "small"}
-                scroll={{ x: 800 }}
+                scroll={{ x: tableScrollX, y: sectionTableHeight }}
                 pagination={{
                   pageSize: 10,
                   showSizeChanger: !!screens.md,
@@ -265,4 +267,3 @@ export default function CasesListPage() {
     </Card>
   );
 }
-

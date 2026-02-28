@@ -20,7 +20,14 @@ class UserSerializer(serializers.ModelSerializer):
             "password", "is_active", "is_staff",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at", "main_role", "is_active", "is_staff"]
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+            "main_role",
+            "is_active",
+            "is_staff",
+        ]
 
     def get_main_role(self, obj):
         return obj.main_role.name if obj.main_role else None
