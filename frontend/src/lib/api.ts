@@ -327,6 +327,43 @@ export interface CaseDetail {
   [key: string]: any;
 }
 
+export interface SuspectRecord {
+  id: number;
+  case_id: number;
+  case_number?: string;
+  case_title?: string;
+  status: string;
+  crime_level: number;
+  wanted_score?: number;
+  notes?: string | null;
+  arrest_date?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  user?: CasePublicUser | null;
+  user_details?: CasePublicUser | null;
+  photo?: string | null;
+  [key: string]: any;
+}
+
+export interface SuspectListFilters {
+  case_id?: number;
+  status?: string;
+  min_score?: number;
+}
+
+export interface CreateCaseSuspectPayload {
+  user_id: number;
+  crime_level: number;
+  notes?: string;
+}
+
+export interface UpdateSuspectPayload {
+  crime_level?: number;
+  notes?: string;
+  status?: string;
+  reason?: string;
+}
+
 
 interface RawPublicUser {
   id: number;
@@ -561,7 +598,78 @@ export async function getCaseSuspects(caseId: number): Promise<any[]> {
       headers: getAuthHeaders(),
     },
   );
-  return handleResponse<any[]>(response);
+  return handleResponse<SuspectRecord[]>(response);
+}
+
+/**
+ * List suspects across cases (admin/leadership use with optional filters).
+ */
+export async function getSuspects(
+  filters: SuspectListFilters = {},
+): Promise<SuspectRecord[]> {
+  const params = new URLSearchParams();
+  if (filters.case_id) params.set("case_id", String(filters.case_id));
+  if (filters.status) params.set("status", filters.status);
+  if (typeof filters.min_score === "number") {
+    params.set("min_score", String(filters.min_score));
+  }
+  const query = params.toString();
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/suspects/${query ? `?${query}` : ""}`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<SuspectRecord[]>(response);
+}
+
+/**
+ * Get one suspect detail.
+ */
+export async function getSuspectDetail(suspectId: number): Promise<SuspectRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/suspects/${suspectId}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<SuspectRecord>(response);
+}
+
+/**
+ * Add suspect to a case (detective assigned to case only).
+ */
+export async function createCaseSuspect(
+  caseId: number,
+  payload: CreateCaseSuspectPayload,
+): Promise<SuspectRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/${caseId}/suspects/create/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<SuspectRecord>(response);
+}
+
+/**
+ * Update suspect details or acquit suspect.
+ */
+export async function updateSuspect(
+  suspectId: number,
+  payload: UpdateSuspectPayload,
+): Promise<SuspectRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/cases/suspects/${suspectId}/update/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<SuspectRecord>(response);
 }
 
 /**
@@ -1152,8 +1260,6 @@ export interface TrialSummary {
   id: number;
   case_id: number;
   judge: User | null;
-  courtroom: string | null;
-  scheduled_at: string | null;
   started_at: string | null;
   ended_at: string | null;
   summary: string | null;

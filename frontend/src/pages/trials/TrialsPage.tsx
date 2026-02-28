@@ -125,15 +125,6 @@ export default function TrialsPage() {
       ),
     },
     {
-      title: "Scheduled",
-      dataIndex: "scheduled_at",
-      key: "scheduled_at",
-      width: 180,
-      responsive: ["lg"],
-      render: (value: string | null) =>
-        value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "-",
-    },
-    {
       title: "Started",
       dataIndex: "started_at",
       key: "started_at",
