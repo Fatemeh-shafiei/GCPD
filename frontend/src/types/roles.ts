@@ -150,6 +150,13 @@ export const isSergeant = (role: UserRole | null | undefined): boolean => {
 };
 
 /**
+ * Helper to check if user is a judge
+ */
+export const isJudge = (role: UserRole | null | undefined): boolean => {
+  return role === UserRole.JUDGE;
+};
+
+/**
  * Helper to check if user is a captain
  */
 export const isCaptain = (role: UserRole | null | undefined): boolean => {

@@ -29,6 +29,7 @@ import {
 } from "./pages/evidence";
 import { CaseReportPage } from "./pages/report";
 import { BoardsPage, DetectiveBoardPage } from "./pages/board";
+import { TrialDossierPage, TrialsPage } from "./pages/trials";
 import AdminIndexPage from "./pages/admin";
 import RolesListPage from "./pages/admin/roles/RolesListPage";
 import RoleDetailPage from "./pages/admin/roles/RoleDetailPage";
@@ -113,6 +114,11 @@ function App() {
                 <Route
                   path="interrogations"
                   element={<InterrogationsPage />}
+                />
+                <Route path="trials" element={<TrialsPage />} />
+                <Route
+                  path="trials/:caseId/dossier"
+                  element={<TrialDossierPage />}
                 />
                 <Route path="boards" element={<BoardsPage />} />
                 <Route

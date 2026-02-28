@@ -1228,6 +1228,13 @@ export interface TrialCaseDossier {
   flows: TrialFlowsSummary;
 }
 
+export interface TrialResultPayload {
+  suspect_id: number;
+  verdict: "acquitted" | "convicted";
+  title: string;
+  description: string;
+}
+
 /**
  * Get trials assigned to the current judge.
  */
@@ -1251,6 +1258,24 @@ export async function getTrialCaseDossier(
     },
   );
   return handleResponse<TrialCaseDossier>(response);
+}
+
+/**
+ * Submit or update one trial verdict for a suspect.
+ */
+export async function submitTrialResult(
+  trialId: number,
+  payload: TrialResultPayload,
+): Promise<TrialDecisionFlow> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/trials/${trialId}/result/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<TrialDecisionFlow>(response);
 }
 
 // ============================================================================

@@ -62,3 +62,11 @@
     overflow: visible;
   }
 }
+
+.interrogation-row-selected > td {
+  background: rgba(24, 144, 255, 0.12) !important;
+}
+
+.interrogation-row-selected:hover > td {
+  background: rgba(24, 144, 255, 0.2) !important;
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
 import {
   Layout,
@@ -25,7 +25,12 @@ import {
 } from "@ant-design/icons";
 import { useAuth } from "../store/authStore";
 import { useLocation } from "react-router";
-import { canAccessInterrogations, canReviewEvidence, isCoroner } from "../types/roles";
+import {
+  canAccessInterrogations,
+  canReviewEvidence,
+  isCoroner,
+  isJudge,
+} from "../types/roles";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -87,6 +92,14 @@ const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
     });
   }
 
+  if (isJudge(userRole)) {
+    items.push({
+      key: "/dashboard/trials",
+      icon: <CheckCircleOutlined />,
+      label: "Trial Center",
+    });
+  }
+
   if (isStaff) {
     items.push({
       key: "/dashboard/admin/roles",
@@ -110,6 +123,13 @@ export default function DashboardLayout() {
     user?.main_role,
     Boolean(user?.is_staff),
   );
+  const selectedMenuKey = useMemo(() => {
+    const matched = currentMenuItems.find((item) => {
+      if (location.pathname === item.key) return true;
+      return location.pathname.startsWith(`${item.key}/`);
+    });
+    return matched?.key ?? location.pathname;
+  }, [currentMenuItems, location.pathname]);
 
   const handleMenuClick = ({ key }: { key: string }) => {
     navigate(key);
@@ -142,7 +162,7 @@ export default function DashboardLayout() {
       <Menu
         className="bg-transparent border-0"
         mode="inline"
-        selectedKeys={[location.pathname]}
+        selectedKeys={[selectedMenuKey]}
         items={currentMenuItems}
         onClick={handleMenuClick}
       />
