@@ -14,6 +14,8 @@ from .views import (
     RoleDeleteView,
     AvailablePermissionsView,
     AvailableRolesView,
+    RolePermissionsListView,
+    RolePermissionsDetailView,
 )
 
 urlpatterns = [
@@ -32,10 +34,12 @@ urlpatterns = [
     path('roles/', RoleListView.as_view(), name='role-list'),
     path('roles/create/', RoleCreateView.as_view(), name='role-create'),
     path('roles/<int:pk>/', RoleDetailView.as_view(), name='role-detail'),
+    path('roles/<int:pk>/permissions/', RolePermissionsDetailView.as_view(), name='role-permissions'),
     path('roles/<int:pk>/update/', RoleUpdateView.as_view(), name='role-update'),
     path('roles/<int:pk>/delete/', RoleDeleteView.as_view(), name='role-delete'),
     
     # Available permissions and roles
     path('roles/permissions/', AvailablePermissionsView.as_view(), name='available-permissions'),
     path('roles/available/', AvailableRolesView.as_view(), name='available-roles'),
+    path('roles/with-permissions/', RolePermissionsListView.as_view(), name='roles-with-permissions'),
 ]

@@ -239,3 +239,35 @@ class RoleMinimalSerializer(serializers.ModelSerializer):
         model = Role
         fields = ['id', 'name', 'is_active']
         read_only_fields = fields
+
+
+class RolePermissionsSerializer(serializers.ModelSerializer):
+    """Read-only serializer returning a role and its assigned permissions.
+
+    Returns permissions coming from the linked Django Group as a list of
+    objects with fields: codename (app_label.codename), name, app_label.
+    """
+    permissions = serializers.SerializerMethodField()
+    group_name = serializers.CharField(source='group.name', read_only=True)
+
+    class Meta:
+        model = Role
+        fields = [
+            'id', 'name', 'description', 'group_name', 'is_active', 'is_exclusive', 'permissions'
+        ]
+        read_only_fields = fields
+
+    def get_permissions(self, obj):
+        group = getattr(obj, 'group', None)
+        if not group:
+            return []
+
+        perms = group.permissions.select_related('content_type').all()
+        return [
+            {
+                'codename': f"{p.content_type.app_label}.{p.codename}",
+                'name': p.name,
+                'app_label': p.content_type.app_label,
+            }
+            for p in perms
+        ]
