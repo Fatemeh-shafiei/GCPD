@@ -19,9 +19,15 @@ from .serializers import (
     EvidenceAttachmentSerializer,
 )
 
-from drf_spectacular.utils import extend_schema, OpenApiExample
+from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiExample
 
 @extend_schema(
+    tags=["evidence"],
+    summary="Create evidence",
+    description=(
+        "Register a new evidence record for a case. Supports biological, testimony, "
+        "vehicle, identification, and other evidence payloads."
+    ),
     request=EvidenceCreateSerializer,
     responses={201: EvidenceDetailSerializer},
     examples=[
@@ -101,6 +107,13 @@ class EvidenceCreateView(generics.CreateAPIView):
         response_serializer = EvidenceDetailSerializer(instance, context={"request": request})
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["evidence"],
+        summary="List case evidence",
+        description="Return all evidence items attached to the specified case that the current user can review.",
+    ),
+)
 class EvidenceListByCaseView(generics.ListAPIView):
     permission_classes = [IsAuthenticated, HasPerm("evidence.review_evidence")]
     serializer_class = EvidenceDetailSerializer
@@ -122,6 +135,18 @@ class EvidenceListByCaseView(generics.ListAPIView):
 
         return qs
 
+@extend_schema_view(
+    post=extend_schema(
+        tags=["evidence"],
+        summary="Upload evidence attachments",
+        description=(
+            "Upload one or more files for an existing evidence record using multipart form data. "
+            "Send files in the `files` field and optionally provide `kind`."
+        ),
+        request=EvidenceAttachmentSerializer(many=True),
+        responses={201: EvidenceAttachmentSerializer(many=True)},
+    ),
+)
 class EvidenceAttachmentUploadView(APIView):
     parser_classes = (MultiPartParser, FormParser)
 
@@ -149,6 +174,28 @@ class EvidenceAttachmentUploadView(APIView):
         data = EvidenceAttachmentSerializer(created, many=True, context={"request": request}).data
         return Response(data, status=status.HTTP_201_CREATED)
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["evidence"],
+        summary="Get evidence details",
+        description="Retrieve one evidence record with its typed detail fields and attachments.",
+    ),
+    update=extend_schema(
+        tags=["evidence"],
+        summary="Replace evidence fields",
+        description="Replace the editable common fields of an evidence record.",
+    ),
+    partial_update=extend_schema(
+        tags=["evidence"],
+        summary="Update evidence fields",
+        description="Partially update the editable common fields of an evidence record.",
+    ),
+    destroy=extend_schema(
+        tags=["evidence"],
+        summary="Delete evidence",
+        description="Delete an evidence record that the current user is allowed to manage.",
+    ),
+)
 class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
     """
     Retrieve, update, or delete a specific piece of evidence by ID.
@@ -248,6 +295,13 @@ class EvidenceDetailUpdateDestroyView(generics.RetrieveUpdateDestroyAPIView):
 # ------------------------
 # Coroner Evidence Views
 # ------------------------
+@extend_schema_view(
+    list=extend_schema(
+        tags=["evidence"],
+        summary="List assigned coroner evidence",
+        description="Return biological evidence currently assigned to the authenticated coroner.",
+    ),
+)
 class CoronerAssignedEvidenceListView(generics.ListAPIView):
     """
     List all biological evidence assigned to the requesting coroner.
@@ -270,6 +324,23 @@ class CoronerAssignedEvidenceListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["evidence"],
+        summary="Get assigned biological evidence",
+        description="Retrieve one biological evidence record assigned to the authenticated coroner.",
+    ),
+    update=extend_schema(
+        tags=["evidence"],
+        summary="Replace biological evidence review",
+        description="Replace coroner review fields for an assigned biological evidence record.",
+    ),
+    partial_update=extend_schema(
+        tags=["evidence"],
+        summary="Update biological evidence review",
+        description="Partially update coroner review fields for an assigned biological evidence record.",
+    ),
+)
 class CoronerEvidenceDetailView(generics.RetrieveUpdateAPIView):
     """
     Retrieve or update a specific biological evidence by ID.
@@ -324,4 +395,3 @@ class CoronerEvidenceDetailView(generics.RetrieveUpdateAPIView):
         Save the updated biological evidence.
         """
         serializer.save()
-

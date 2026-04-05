@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
+from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiExample
 
 from .models import Payment, PaymentVerification, PaymentType, PaymentGateway, PaymentStatus
 from .serializers import (
@@ -119,6 +119,11 @@ class PaymentCreateView(generics.CreateAPIView):
             payment.save(update_fields=['authority'])
 
 
+@extend_schema(
+    tags=["payments"],
+    summary="List payments",
+    description="Return payments visible to the authenticated user, with optional filtering by status and payment type.",
+)
 class PaymentListView(generics.ListAPIView):
     """
     List all payments (filtered by user permissions).
@@ -151,7 +156,11 @@ class PaymentListView(generics.ListAPIView):
         
         return qs.select_related('suspect', 'user').order_by('-created_at')
 
-
+@extend_schema(
+    tags=["payments"],
+    summary="Get payment details",
+    description="Retrieve one payment record if the caller owns it or has payment management permission.",
+)
 class PaymentDetailView(generics.RetrieveAPIView):
     """
     Retrieve payment details by ID.
@@ -319,7 +328,13 @@ class PaymentCallbackView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-
+@extend_schema_view(
+    list=extend_schema(
+        tags=["payments"],
+        summary="List bail payments",
+        description="Return bail payments, optionally filtered by suspect, for payment managers.",
+    ),
+)
 class BailPaymentListView(generics.ListAPIView):
     """
     List bail payments for suspects.
@@ -341,7 +356,13 @@ class BailPaymentListView(generics.ListAPIView):
         
         return qs.order_by('-created_at')
 
-
+@extend_schema_view(
+    list=extend_schema(
+        tags=["payments"],
+        summary="List fine payments",
+        description="Return fine payments, optionally filtered by suspect, for payment managers.",
+    ),
+)
 class FinePaymentListView(generics.ListAPIView):
     """
     List fine payments for convicted suspects.

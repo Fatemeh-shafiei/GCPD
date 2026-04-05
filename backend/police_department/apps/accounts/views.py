@@ -39,6 +39,9 @@ class LoginView(APIView):
     permission_classes = []
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Log in",
+        description="Authenticate with username, email, phone, or national ID and return JWT refresh/access tokens plus the user profile.",
         request=LoginSerializer,
         responses={200: UserSerializer},
     )
@@ -65,6 +68,9 @@ class RefreshTokenView(APIView):
     permission_classes = []
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Refresh access token",
+        description="Exchange a valid refresh token for a new JWT access token.",
         request={"application/json": {"type": "object", "properties": {"refresh": {"type": "string"}}}},
         responses={200: {"type": "object", "properties": {"access": {"type": "string"}}}},
     )
@@ -91,6 +97,9 @@ class ProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Get my profile",
+        description="Return the authenticated user's profile and assigned role information.",
         responses={200: UserSerializer},
     )
     def get(self, request):
@@ -102,6 +111,9 @@ class ActiveUsersCountView(APIView):
     permission_classes = []
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Count active citizen users",
+        description="Return the number of active users whose main role is Citizen.",
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
     )
     def get(self, request):
@@ -119,6 +131,9 @@ class ActiveStaffCountView(APIView):
     permission_classes = []
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Count active staff",
+        description="Return the number of active non-citizen users in the system.",
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}}}},
     )
     def get(self, request):
@@ -143,6 +158,9 @@ class SolvedCasesCountView(APIView):
     permission_classes = []
 
     @extend_schema(
+        tags=["accounts"],
+        summary="Count solved cases",
+        description="Return the number of closed cases in the system.",
         responses={200: {"type": "object", "properties": {"count": {"type": "integer"}, "state": {"type": "string"}}}},
     )
     def get(self, request):

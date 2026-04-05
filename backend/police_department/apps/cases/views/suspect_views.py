@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from apps.cases.models import Suspect, BaseCase
 from apps.cases.permissions import IsPoliceUser, IsDetective, CanArrestSuspect
@@ -17,6 +18,13 @@ from apps.cases.serializers.suspect_serializers import (
 from apps.cases.views.case_views import CaseResolutionMixin
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List intense wanted suspects",
+        description="Return public suspects whose status is `intense_wanted`, ordered by wanted score.",
+    ),
+)
 class IntenseWantedSuspectListView(generics.ListAPIView):
     """
     Public list of intensely wanted suspects.
@@ -40,6 +48,13 @@ class IntenseWantedSuspectListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List suspects",
+        description="Return suspects visible to police users with optional filtering by case, status, and minimum wanted score.",
+    ),
+)
 class SuspectListView(generics.ListAPIView):
     """
     List all suspects for police users with optional filters.
@@ -80,6 +95,13 @@ class SuspectListView(generics.ListAPIView):
         return qs.order_by("-wanted_score", "-created_at")
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List case suspects",
+        description="Return suspects linked to the specified case for authorized police users.",
+    ),
+)
 class CaseSuspectListView(CaseResolutionMixin, generics.ListAPIView):
     """
     List suspects for a specific case.
@@ -105,6 +127,13 @@ class CaseSuspectListView(CaseResolutionMixin, generics.ListAPIView):
         return case.suspects.select_related("user", "case").order_by("-created_at")
 
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["cases"],
+        summary="Get suspect details",
+        description="Retrieve the full details of a single suspect record.",
+    ),
+)
 class SuspectDetailView(generics.RetrieveAPIView):
     """
     Retrieve detailed information about a single suspect.
@@ -117,6 +146,13 @@ class SuspectDetailView(generics.RetrieveAPIView):
     queryset = Suspect.objects.select_related("user", "case")
 
 
+@extend_schema_view(
+    create=extend_schema(
+        tags=["cases"],
+        summary="Create case suspect",
+        description="Add a new suspect to the specified case. Only the assigned detective may create suspects.",
+    ),
+)
 class CaseSuspectCreateView(CaseResolutionMixin, generics.CreateAPIView):
     """
     Add a new suspect to a specific case.
@@ -163,6 +199,11 @@ class CaseSuspectCreateView(CaseResolutionMixin, generics.CreateAPIView):
             raise PermissionDenied(detail)
 
 
+@extend_schema(
+    tags=["cases"],
+    summary="Update suspect",
+    description="Patch a suspect record to edit details or acquit the suspect when allowed by workflow rules.",
+)
 class SuspectUpdateView(generics.UpdateAPIView):
     """
     Update suspect information or acquit a suspect.
@@ -209,6 +250,11 @@ class SuspectUpdateView(generics.UpdateAPIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
+@extend_schema(
+    tags=["cases"],
+    summary="Arrest suspect",
+    description="Record the arrest of a wanted suspect by the police or patrol officer assigned to the case.",
+)
 class SuspectArrestView(generics.UpdateAPIView):
     """
     Arrest a suspect by police officer or patrol officer.

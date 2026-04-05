@@ -5,6 +5,7 @@ from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from .models import Report, Reward
 from .serializers import (
@@ -44,6 +45,18 @@ class CanListOrCreateRewardReports(BasePermission):
         return False
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["rewards"],
+        summary="List reward reports",
+        description="Return reward reports visible to the authenticated user based on authorship, officer review, or investigator review responsibilities.",
+    ),
+    create=extend_schema(
+        tags=["rewards"],
+        summary="Create reward report",
+        description="Submit a new reward report as an informant for a suspect and case.",
+    ),
+)
 class RewardReportCreateView(ListCreateAPIView):
     """
     Endpoint: POST/GET /api/rewards/reports/
@@ -90,6 +103,13 @@ class RewardReportCreateView(ListCreateAPIView):
         ).distinct().order_by("-created_at")
 
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["rewards"],
+        summary="Get reward report details",
+        description="Retrieve a single reward report if the caller is the informant or an authorized reviewer for the report's case.",
+    ),
+)
 class RewardReportDetailView(RetrieveAPIView):
     """
     Endpoint: GET /api/rewards/reports/{id}/
@@ -137,6 +157,15 @@ class RewardReportReviewView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = RewardReportReviewSerializer
 
+    @extend_schema(
+        tags=["rewards"],
+        summary="Review reward report",
+        description=(
+            "Review a reward report in its current stage. Officers can forward pending officer reviews, "
+            "and detectives can approve or reject pending investigator reviews."
+        ),
+        request=RewardReportReviewSerializer,
+    )
     def post(self, request, pk):
         report = Report.objects.select_related("case", "suspect", "informant").filter(pk=pk).first()
         if not report:
@@ -213,6 +242,12 @@ class RewardValidationCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = RewardValidateSerializer
 
+    @extend_schema(
+        tags=["rewards"],
+        summary="Validate reward code",
+        description="Validate a reward code against an informant national ID and return the matched reward details when valid.",
+        request=RewardValidateSerializer,
+    )
     def post(self, request):
         if not _has_perm(request.user, "rewards.lookup_reward_by_code"):
             return Response({"detail": "lookup_reward_by_code permission required."}, status=status.HTTP_403_FORBIDDEN)

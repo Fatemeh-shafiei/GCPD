@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from apps.accounts.models import User
 from apps.cases.models import ComplainantRequest
@@ -28,6 +29,13 @@ class ValidationErrorResponseMixin:
         return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema_view(
+    create=extend_schema(
+        tags=["cases"],
+        summary="Request complainant access",
+        description="Submit a request to be added as a complainant on a public case.",
+    ),
+)
 class CaseComplainantRequestCreateView(ValidationErrorResponseMixin, generics.CreateAPIView):
     """
     Create a new complainant request for a given case.
@@ -81,6 +89,13 @@ class CaseComplainantRequestCreateView(ValidationErrorResponseMixin, generics.Cr
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List my complainant requests",
+        description="Return complainant-access requests created by the authenticated user.",
+    ),
+)
 class MyComplainantRequestListView(generics.ListAPIView):
     """
     List complainant requests created by the current user.
@@ -101,6 +116,13 @@ class MyComplainantRequestListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List pending complainant requests",
+        description="Return complainant-access requests that are waiting for cadet review.",
+    ),
+)
 class PendingComplainantRequestListView(generics.ListAPIView):
     """
     List pending complainant requests for cadet review.
@@ -124,6 +146,13 @@ class PendingComplainantRequestListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List all complainant requests",
+        description="Return all complainant-access requests for users with global request visibility permissions.",
+    ),
+)
 class ComplainantRequestListView(generics.ListAPIView):
     """
     List all complainant requests.
@@ -143,6 +172,13 @@ class ComplainantRequestListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["cases"],
+        summary="Get complainant request details",
+        description="Retrieve one complainant-access request if the caller is allowed to view it.",
+    ),
+)
 class ComplainantRequestDetailView(generics.RetrieveAPIView):
     """
     Retrieve a single complainant request.
@@ -203,6 +239,11 @@ class ComplainantRequestDetailView(generics.RetrieveAPIView):
         )
 
 
+@extend_schema(
+    tags=["cases"],
+    summary="Review complainant request",
+    description="Patch a complainant-access request to approve or reject it as the assigned cadet reviewer.",
+)
 class ComplainantRequestReviewView(ValidationErrorResponseMixin, generics.UpdateAPIView):
     """
     Review a complainant request (approve or reject).
@@ -239,4 +280,3 @@ class ComplainantRequestReviewView(ValidationErrorResponseMixin, generics.Update
             return self.build_validation_error_response(exc)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
-

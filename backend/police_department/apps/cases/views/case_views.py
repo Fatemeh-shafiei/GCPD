@@ -4,6 +4,7 @@ from django.http import Http404
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from apps.cases.models import ComplaintCase, CrimeSceneCase, BaseCase
 from apps.cases.permissions import (
@@ -101,6 +102,13 @@ class CaseResolutionMixin:
         return base_case
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List public cases",
+        description="Return publicly visible cases ordered by newest first.",
+    ),
+)
 class PublicCaseListView(generics.ListAPIView):
     """
     List all public cases (both complaint and crime scene).
@@ -126,6 +134,13 @@ class PublicCaseListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List my assigned cases",
+        description="Return cases where the authenticated police user is assigned or, for supervisors, all visible cases.",
+    ),
+)
 class MyCaseListView(generics.ListAPIView):
     """
     List cases where the current user is involved as police personnel.
@@ -180,6 +195,13 @@ class MyCaseListView(generics.ListAPIView):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        tags=["cases"],
+        summary="List my complainant cases",
+        description="Return cases where the authenticated user is registered as a complainant.",
+    ),
+)
 class MyComplainantCaseListView(generics.ListAPIView):
     """
     List cases where the current user is a complainant.
@@ -203,6 +225,13 @@ class MyComplainantCaseListView(generics.ListAPIView):
             .order_by("-created_at")
         )
 
+@extend_schema_view(
+    retrieve=extend_schema(
+        tags=["cases"],
+        summary="Get case details",
+        description="Retrieve one case and return the detail shape allowed for the current caller's access level.",
+    ),
+)
 class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
     """
     Retrieve details of a single case (complaint or crime scene).
@@ -299,6 +328,13 @@ class CaseDetailView(CaseResolutionMixin, generics.RetrieveAPIView):
         return CaseListSerializer
 
 
+@extend_schema_view(
+    create=extend_schema(
+        tags=["cases"],
+        summary="Create crime scene case",
+        description="Create a new crime scene case and assign the authenticated creator as the reporting officer.",
+    ),
+)
 class CrimeSceneCaseCreateView(generics.CreateAPIView):
     """
     Create a new crime scene case.
@@ -319,6 +355,14 @@ class CrimeSceneCaseCreateView(generics.CreateAPIView):
         serializer.save()
 
 
+@extend_schema(
+    tags=["cases"],
+    summary="Update case workflow or assignments",
+    description=(
+        "Patch a case to change workflow status, toggle public visibility, or assign captain, detective, "
+        "sergeant, police officer, or patrol officer depending on the caller's permissions."
+    ),
+)
 class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
     """
     Update case fields via PATCH.
@@ -566,4 +610,3 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
         is_public = serializer.validated_data.get("is_public")
         case.set_public(is_public, changed_by=request.user)
         return Response({"is_public": case.is_public}, status=status.HTTP_200_OK)
-

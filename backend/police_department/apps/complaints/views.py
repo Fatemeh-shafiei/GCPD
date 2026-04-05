@@ -5,7 +5,7 @@ from rest_framework import status, permissions
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
+from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiExample
 from .models import Complaint
 from .serializers import (
     ComplaintSerializer,
@@ -107,6 +107,18 @@ class ComplaintCreateListView(CreateAPIView, ListAPIView):
         serializer.save()
 
 
+@extend_schema_view(
+    update=extend_schema(
+        tags=["complaints"],
+        summary="Replace complaint details",
+        description="Replace an existing complaint record when the caller is allowed to edit it.",
+    ),
+    partial_update=extend_schema(
+        tags=["complaints"],
+        summary="Update complaint details",
+        description="Partially update an existing complaint record when the caller is allowed to edit it.",
+    ),
+)
 class ComplaintDetailView(RetrieveUpdateAPIView):
     """
     Retrieve or update a complaint detail.
@@ -173,6 +185,11 @@ class AssignedComplaintListView(ListAPIView):
         ).order_by('-created_at')
 
 
+@extend_schema(
+    tags=["complaints"],
+    summary="Get assigned complaint details",
+    description="Retrieve one complaint currently assigned to the authenticated cadet or officer.",
+)
 class AssignedComplaintDetailView(RetrieveAPIView):
     """
     Retrieve a specific complaint assigned to the authenticated user (cadet or officer).
