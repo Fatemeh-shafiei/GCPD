@@ -21,6 +21,7 @@ import { ArrowLeftOutlined, FileSearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
   arrestSuspect,
+  createCaseSuspect,
   getCaseDetail,
   getCaseSuspects,
   updateCaseAssignments,
@@ -106,6 +107,10 @@ export default function CaseDetailPage() {
     null,
   );
   const [arrestNotes, setArrestNotes] = useState("");
+  const [addSuspectModalOpen, setAddSuspectModalOpen] = useState(false);
+  const [addSuspectUserId, setAddSuspectUserId] = useState("");
+  const [addSuspectCrimeLevel, setAddSuspectCrimeLevel] = useState("2");
+  const [addSuspectNotes, setAddSuspectNotes] = useState("");
 
   const parsedCaseId = Number(caseId);
 
@@ -218,6 +223,7 @@ export default function CaseDetailPage() {
     isDetective &&
     isAssignedDetective &&
     data?.status === "investigation_by_detective";
+  const canAddSuspect = canSubmitToSergeant;
 
   const canSergeantStartInterrogation =
     isSergeant &&
@@ -309,6 +315,7 @@ export default function CaseDetailPage() {
         canAssignPoliceOfficer,
         canAssignPatrolOfficer,
         canToggleVisibility,
+        canAddSuspect,
         canSubmitToSergeant,
         canSergeantStartInterrogation,
         canAccessCaseEvidence,
@@ -343,6 +350,7 @@ export default function CaseDetailPage() {
     canAssignPoliceOfficer,
     canAssignPatrolOfficer,
     canToggleVisibility,
+    canAddSuspect,
     canSubmitToSergeant,
     canSergeantStartInterrogation,
     canAccessCaseEvidence,
@@ -441,6 +449,52 @@ export default function CaseDetailPage() {
       await loadData();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to arrest suspect.";
+      message.error(msg);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openAddSuspectModal = () => {
+    setAddSuspectUserId("");
+    setAddSuspectCrimeLevel("2");
+    setAddSuspectNotes("");
+    setAddSuspectModalOpen(true);
+  };
+
+  const handleAddSuspectSubmit = async () => {
+    if (!data) return;
+    const userId = Number(addSuspectUserId);
+    const crimeLevel = Number(addSuspectCrimeLevel);
+    if (!userId || Number.isNaN(userId)) {
+      message.error("Please enter a valid suspect user ID.");
+      return;
+    }
+    if (
+      !crimeLevel ||
+      Number.isNaN(crimeLevel) ||
+      crimeLevel < 1 ||
+      crimeLevel > 4
+    ) {
+      message.error("Crime level must be between 1 and 4.");
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      await createCaseSuspect(data.id, {
+        user_id: userId,
+        crime_level: crimeLevel,
+        notes: addSuspectNotes.trim() || undefined,
+      });
+      message.success("Suspect added to case.");
+      setAddSuspectModalOpen(false);
+      setAddSuspectUserId("");
+      setAddSuspectCrimeLevel("2");
+      setAddSuspectNotes("");
+      await loadData();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to add suspect.";
       message.error(msg);
     } finally {
       setActionLoading(false);
@@ -548,6 +602,7 @@ export default function CaseDetailPage() {
       </Descriptions>
 
       {(canSubmitToSergeant ||
+        canAddSuspect ||
         canSergeantStartInterrogation ||
         canToggleVisibility ||
         canAssignCaptain ||
@@ -558,6 +613,15 @@ export default function CaseDetailPage() {
         <>
           <Divider>Case Actions</Divider>
           <Space wrap>
+            {canAddSuspect && (
+              <Button
+                loading={actionLoading}
+                onClick={openAddSuspectModal}
+              >
+                Add Suspect
+              </Button>
+            )}
+
             {canSubmitToSergeant && (
               <Button
                 type="primary"
@@ -819,6 +883,44 @@ export default function CaseDetailPage() {
           placeholder="e.g. 12"
           style={{ marginTop: 12 }}
         />
+      </Modal>
+
+      <Modal
+        title="Add Suspect To Case"
+        open={addSuspectModalOpen}
+        onCancel={() => {
+          setAddSuspectModalOpen(false);
+          setAddSuspectUserId("");
+          setAddSuspectCrimeLevel("2");
+          setAddSuspectNotes("");
+        }}
+        onOk={handleAddSuspectSubmit}
+        okText="Add Suspect"
+        okButtonProps={{ loading: actionLoading }}
+      >
+        <Space direction="vertical" size={8} style={{ width: "100%" }}>
+          <Text type="secondary">
+            This action uses <Text code>/api/cases/{data.id}/suspects/create/</Text>.
+          </Text>
+          <Input
+            inputMode="numeric"
+            value={addSuspectUserId}
+            onChange={(event) => setAddSuspectUserId(event.target.value)}
+            placeholder="Suspect user ID (e.g. 42)"
+          />
+          <Input
+            inputMode="numeric"
+            value={addSuspectCrimeLevel}
+            onChange={(event) => setAddSuspectCrimeLevel(event.target.value)}
+            placeholder="Crime level (1 to 4)"
+          />
+          <Input.TextArea
+            rows={4}
+            value={addSuspectNotes}
+            onChange={(event) => setAddSuspectNotes(event.target.value)}
+            placeholder="Initial suspect notes (optional)..."
+          />
+        </Space>
       </Modal>
 
       <Modal

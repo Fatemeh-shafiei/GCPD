@@ -11,6 +11,7 @@ import {
   Typography,
 } from "antd";
 import { Link } from "react-router";
+import dayjs from "dayjs";
 import type { DashboardModuleProps } from "../types";
 import { getMyTrials, type TrialSummary } from "../../../lib/api";
 
@@ -136,6 +137,11 @@ export function JudgeTrialsModule(_props: DashboardModuleProps) {
                   description={
                     <Space direction="vertical" size={0}>
                       <Text type="secondary">{`Case #${trial.case_id}`}</Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {trial.scheduled_at
+                          ? `Scheduled: ${dayjs(trial.scheduled_at).format("YYYY-MM-DD HH:mm")}`
+                          : "Not scheduled"}
+                      </Text>
                     </Space>
                   }
                 />

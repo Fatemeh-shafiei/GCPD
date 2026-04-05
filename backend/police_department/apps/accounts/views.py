@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from django.db.models import Q
 from .models import Role, User
-from .serializer import UserSerializer, LoginSerializer, RoleSerializer, RoleCreateUpdateSerializer, RoleMinimalSerializer
+from .serializer import UserSerializer, LoginSerializer, RoleSerializer, RoleCreateUpdateSerializer, RoleMinimalSerializer, RolePermissionsSerializer
 from apps.cases.models import BaseCase
 from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.views import APIView
@@ -16,7 +16,20 @@ from rest_framework import generics
 from apps.accounts.permissions import HasPerm
 
 # Create your views here.
-
+@extend_schema(
+    tags=["accounts"],
+    summary="Create User",
+    description="""
+    Create a new user
+    
+    **Important:** 
+    - New user role is set to Citizen by default
+    """,
+    responses={
+        201: UserSerializer,
+        400: {"type": "object", "properties": {"errors": {"type": "object"}}},
+    },
+)
 class UserCreateView(CreateAPIView):
     queryset = User.objects.all()
     serializer_class = UserSerializer
@@ -268,15 +281,6 @@ class RoleCreateView(generics.CreateAPIView):
     tags=["roles"],
     summary="Get Role Details",
     description="Retrieve details of a specific role by ID.",
-    parameters=[
-        OpenApiParameter(
-            name='pk',
-            type=int,
-            location=OpenApiParameter.PATH,
-            description="Role ID",
-            required=True,
-        )
-    ],
     responses={
         200: RoleSerializer,
         404: {"type": "object", "properties": {"detail": {"type": "string"}}},
@@ -290,6 +294,23 @@ class RoleDetailView(generics.RetrieveAPIView):
     """
     queryset = Role.objects.all()
     serializer_class = RoleSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="Get Role Permissions",
+    description="Retrieve permissions assigned to a specific role (via linked Django Group).",
+    responses={200: RolePermissionsSerializer, 404: {"type": "object", "properties": {"detail": {"type": "string"}}}},
+)
+class RolePermissionsDetailView(generics.RetrieveAPIView):
+    """
+    Retrieve a single role along with its assigned permissions.
+
+    Permission: Requires 'accounts.manage_role' permission.
+    """
+    queryset = Role.objects.all()
+    serializer_class = RolePermissionsSerializer
     permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]
 
 
@@ -446,3 +467,19 @@ class AvailableRolesView(generics.ListAPIView):
     
     def get_queryset(self):
         return Role.objects.filter(is_active=True).order_by('name')
+
+
+@extend_schema(
+    tags=["roles"],
+    summary="List Roles with Permissions",
+    description="List all roles together with the permissions assigned to each role (via linked Django Group).",
+    responses={200: RolePermissionsSerializer(many=True)},
+)
+class RolePermissionsListView(generics.ListAPIView):
+    """
+    Return all roles and their assigned permissions.
+    Permission: Requires 'accounts.manage_role' or admin access.
+    """
+    queryset = Role.objects.all().order_by('name')
+    serializer_class = RolePermissionsSerializer
+    permission_classes = [IsAuthenticated, HasPerm("accounts.manage_role")]

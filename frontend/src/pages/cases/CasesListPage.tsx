@@ -4,23 +4,30 @@ import {
   Alert,
   Button,
   Card,
+  DatePicker,
   Empty,
+  Form,
   Grid,
+  Input,
   Skeleton,
   Space,
   Table,
   Tag,
   Typography,
+  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import {
+  createCrimeSceneCase,
   getMyCases,
   getMyComplainantCases,
   type CaseSummary,
 } from "../../lib/api";
 import { useAuth } from "../../store/authStore";
 import { getCaseStatusColor, getCaseStatusLabel } from "../../types/cases";
+import { canCreateCrimeSceneCase } from "../../types/roles";
 
 const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -31,55 +38,101 @@ interface CasesSection {
   cases: CaseSummary[];
 }
 
+interface CrimeSceneCaseFormValues {
+  title: string;
+  description: string;
+  location: string;
+  occurred_at: Dayjs;
+  witnesses_text?: string;
+}
+
 export default function CasesListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const screens = useBreakpoint();
+  const [form] = Form.useForm<CrimeSceneCaseFormValues>();
 
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [policeCases, setPoliceCases] = useState<CaseSummary[]>([]);
   const [complainantCases, setComplainantCases] = useState<CaseSummary[]>([]);
   const sectionTableHeight = screens.xl ? 430 : screens.md ? 360 : 300;
   const tableScrollX = screens.md ? 1100 : 900;
+  const canCreateCase = canCreateCrimeSceneCase(user?.main_role);
+
+  const loadCases = async () => {
+    setLoading(true);
+    setError(null);
+
+    let nextPoliceCases: CaseSummary[] = [];
+    let nextComplainantCases: CaseSummary[] = [];
+    const errors: string[] = [];
+
+    try {
+      nextPoliceCases = await getMyCases();
+    } catch (err) {
+      if (err instanceof Error) {
+        errors.push(err.message);
+      }
+    }
+
+    try {
+      nextComplainantCases = await getMyComplainantCases();
+    } catch (err) {
+      if (err instanceof Error) {
+        errors.push(err.message);
+      }
+    }
+
+    setPoliceCases(nextPoliceCases);
+    setComplainantCases(nextComplainantCases);
+
+    if (!nextPoliceCases.length && !nextComplainantCases.length && errors.length) {
+      setError(errors[0]);
+    }
+
+    setLoading(false);
+  };
 
   useEffect(() => {
-    const loadCases = async () => {
-      setLoading(true);
-      setError(null);
-
-      let nextPoliceCases: CaseSummary[] = [];
-      let nextComplainantCases: CaseSummary[] = [];
-      const errors: string[] = [];
-
-      try {
-        nextPoliceCases = await getMyCases();
-      } catch (err) {
-        if (err instanceof Error) {
-          errors.push(err.message);
-        }
-      }
-
-      try {
-        nextComplainantCases = await getMyComplainantCases();
-      } catch (err) {
-        if (err instanceof Error) {
-          errors.push(err.message);
-        }
-      }
-
-      setPoliceCases(nextPoliceCases);
-      setComplainantCases(nextComplainantCases);
-
-      if (!nextPoliceCases.length && !nextComplainantCases.length && errors.length) {
-        setError(errors[0]);
-      }
-
-      setLoading(false);
-    };
-
     void loadCases();
   }, []);
+
+  const handleCreateCrimeSceneCase = async (values: CrimeSceneCaseFormValues) => {
+    let witnessesPayload: unknown = "";
+    const rawWitnesses = values.witnesses_text?.trim();
+    if (rawWitnesses) {
+      try {
+        witnessesPayload = JSON.parse(rawWitnesses);
+      } catch {
+        message.error("Witnesses must be valid JSON (or leave it empty).");
+        return;
+      }
+    }
+
+    setCreating(true);
+    try {
+      const created = await createCrimeSceneCase({
+        title: values.title.trim(),
+        description: values.description.trim(),
+        location: values.location.trim(),
+        occurred_at: values.occurred_at.toISOString(),
+        witnesses: witnessesPayload,
+      });
+      message.success("Crime scene case created.");
+      form.resetFields();
+      await loadCases();
+      if (created?.id) {
+        navigate(`/dashboard/cases/${created.id}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to create case.";
+      message.error(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const columns: ColumnsType<CaseSummary> = [
     {
@@ -230,6 +283,85 @@ export default function CasesListPage() {
             message="Unable to load cases"
             description={error}
           />
+        )}
+
+        {canCreateCase && (
+          <Card
+            type="inner"
+            title="Create Crime Scene Case"
+            style={{ marginTop: 8 }}
+          >
+            <Form<CrimeSceneCaseFormValues>
+              form={form}
+              layout="vertical"
+              onFinish={handleCreateCrimeSceneCase}
+            >
+              <Form.Item
+                name="title"
+                label="Title"
+                rules={[
+                  { required: true, message: "Title is required." },
+                  { max: 255, message: "Maximum 255 characters." },
+                ]}
+              >
+                <Input placeholder="Case title" />
+              </Form.Item>
+
+              <Form.Item
+                name="description"
+                label="Description"
+                rules={[{ required: true, message: "Description is required." }]}
+              >
+                <Input.TextArea
+                  rows={screens.md ? 4 : 3}
+                  placeholder="Describe the incident details."
+                />
+              </Form.Item>
+
+              <Space
+                direction={screens.md ? "horizontal" : "vertical"}
+                style={{ width: "100%" }}
+                size={12}
+              >
+                <Form.Item
+                  name="location"
+                  label="Location"
+                  rules={[{ required: true, message: "Location is required." }]}
+                  style={{ flex: 1, width: screens.md ? "50%" : "100%" }}
+                >
+                  <Input placeholder="Crime location" />
+                </Form.Item>
+
+                <Form.Item
+                  name="occurred_at"
+                  label="Occurred At"
+                  rules={[{ required: true, message: "Occurred time is required." }]}
+                  style={{ flex: 1, width: screens.md ? "50%" : "100%" }}
+                >
+                  <DatePicker
+                    showTime
+                    style={{ width: "100%" }}
+                    placeholder="Select date and time"
+                  />
+                </Form.Item>
+              </Space>
+
+              <Form.Item
+                name="witnesses_text"
+                label="Witnesses (optional JSON)"
+                extra='Example: [{"name":"Witness 1","phone":"0912..."}]'
+              >
+                <Input.TextArea
+                  rows={screens.md ? 3 : 2}
+                  placeholder='[] or [{"name":"..."}]'
+                />
+              </Form.Item>
+
+              <Button type="primary" htmlType="submit" loading={creating}>
+                Create Case
+              </Button>
+            </Form>
+          </Card>
         )}
 
         {sections.length === 0 ? (

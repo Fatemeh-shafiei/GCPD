@@ -289,6 +289,14 @@ export interface CaseSummary {
   created_at: string;
 }
 
+export interface CreateCrimeSceneCasePayload {
+  title: string;
+  description: string;
+  location: string;
+  occurred_at: string;
+  witnesses: unknown;
+}
+
 export interface CasePublicUser extends RawPublicUser {}
 
 export interface CaseComplaintBrief {
@@ -325,43 +333,6 @@ export interface CaseDetail {
   complaint?: CaseComplaintBrief | null;
   notes?: string;
   [key: string]: any;
-}
-
-export interface SuspectRecord {
-  id: number;
-  case_id: number;
-  case_number?: string;
-  case_title?: string;
-  status: string;
-  crime_level: number;
-  wanted_score?: number;
-  notes?: string | null;
-  arrest_date?: string | null;
-  created_at?: string;
-  updated_at?: string;
-  user?: CasePublicUser | null;
-  user_details?: CasePublicUser | null;
-  photo?: string | null;
-  [key: string]: any;
-}
-
-export interface SuspectListFilters {
-  case_id?: number;
-  status?: string;
-  min_score?: number;
-}
-
-export interface CreateCaseSuspectPayload {
-  user_id: number;
-  crime_level: number;
-  notes?: string;
-}
-
-export interface UpdateSuspectPayload {
-  crime_level?: number;
-  notes?: string;
-  status?: string;
-  reason?: string;
 }
 
 
@@ -485,6 +456,21 @@ export async function getMyComplainantCases(): Promise<CaseSummary[]> {
 }
 
 /**
+ * Create a crime scene case.
+ * Endpoint: POST /api/cases/crime-scene/
+ */
+export async function createCrimeSceneCase(
+  payload: CreateCrimeSceneCasePayload,
+): Promise<CaseDetail> {
+  const response = await authorizedFetch(`${API_BASE_URL}/cases/crime-scene/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CaseDetail>(response);
+}
+
+/**
  * Get public cases (requires authentication in current backend setup).
  */
 export async function getPublicCases(): Promise<CaseSummary[]> {
@@ -598,51 +584,17 @@ export async function getCaseSuspects(caseId: number): Promise<any[]> {
       headers: getAuthHeaders(),
     },
   );
-  return handleResponse<SuspectRecord[]>(response);
+  return handleResponse<any[]>(response);
 }
 
 /**
- * List suspects across cases (admin/leadership use with optional filters).
- */
-export async function getSuspects(
-  filters: SuspectListFilters = {},
-): Promise<SuspectRecord[]> {
-  const params = new URLSearchParams();
-  if (filters.case_id) params.set("case_id", String(filters.case_id));
-  if (filters.status) params.set("status", filters.status);
-  if (typeof filters.min_score === "number") {
-    params.set("min_score", String(filters.min_score));
-  }
-  const query = params.toString();
-  const response = await authorizedFetch(
-    `${API_BASE_URL}/cases/suspects/${query ? `?${query}` : ""}`,
-    {
-      headers: getAuthHeaders(),
-    },
-  );
-  return handleResponse<SuspectRecord[]>(response);
-}
-
-/**
- * Get one suspect detail.
- */
-export async function getSuspectDetail(suspectId: number): Promise<SuspectRecord> {
-  const response = await authorizedFetch(
-    `${API_BASE_URL}/cases/suspects/${suspectId}/`,
-    {
-      headers: getAuthHeaders(),
-    },
-  );
-  return handleResponse<SuspectRecord>(response);
-}
-
-/**
- * Add suspect to a case (detective assigned to case only).
+ * Add suspect to a case.
+ * Endpoint: POST /api/cases/{case_id}/suspects/create/
  */
 export async function createCaseSuspect(
   caseId: number,
-  payload: CreateCaseSuspectPayload,
-): Promise<SuspectRecord> {
+  payload: { user_id: number; crime_level: number; notes?: string },
+): Promise<any> {
   const response = await authorizedFetch(
     `${API_BASE_URL}/cases/${caseId}/suspects/create/`,
     {
@@ -651,25 +603,7 @@ export async function createCaseSuspect(
       body: JSON.stringify(payload),
     },
   );
-  return handleResponse<SuspectRecord>(response);
-}
-
-/**
- * Update suspect details or acquit suspect.
- */
-export async function updateSuspect(
-  suspectId: number,
-  payload: UpdateSuspectPayload,
-): Promise<SuspectRecord> {
-  const response = await authorizedFetch(
-    `${API_BASE_URL}/cases/suspects/${suspectId}/update/`,
-    {
-      method: "PATCH",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
-    },
-  );
-  return handleResponse<SuspectRecord>(response);
+  return handleResponse<any>(response);
 }
 
 /**
@@ -1260,6 +1194,8 @@ export interface TrialSummary {
   id: number;
   case_id: number;
   judge: User | null;
+  courtroom: string | null;
+  scheduled_at: string | null;
   started_at: string | null;
   ended_at: string | null;
   summary: string | null;
@@ -1382,6 +1318,119 @@ export async function submitTrialResult(
     },
   );
   return handleResponse<TrialDecisionFlow>(response);
+}
+
+// ============================================================================
+// Rewards API Functions
+// ============================================================================
+
+export interface RewardReportRecord {
+  id: number;
+  informant_id: number;
+  suspect_id: number | null;
+  case_id: number | null;
+  status:
+    | "pending_officer_review"
+    | "pending_investigator_review"
+    | "approved"
+    | "rejected";
+  description: string;
+  officer_review_note: string;
+  investigator_review_note: string;
+  info: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateRewardReportPayload {
+  suspect_id?: number;
+  case_id?: number;
+  description?: string;
+  info?: Record<string, unknown>;
+}
+
+export interface ReviewRewardReportPayload {
+  action: "approve" | "reject";
+  note?: string;
+}
+
+export interface RewardValidationPayload {
+  national_id: string;
+  reward_code: string;
+}
+
+export interface RewardValidationResponse {
+  valid: boolean;
+  message: string;
+  reward_id?: number;
+  report_id?: number;
+  amount?: number;
+  informant?: {
+    id: number;
+    name: string;
+    national_id: string;
+  };
+}
+
+export async function getRewardReports(): Promise<RewardReportRecord[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/rewards/reports/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<RewardReportRecord[]>(response);
+}
+
+export async function getRewardReport(
+  reportId: number,
+): Promise<RewardReportRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/rewards/reports/${reportId}/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<RewardReportRecord>(response);
+}
+
+export async function createRewardReport(
+  payload: CreateRewardReportPayload,
+): Promise<RewardReportRecord> {
+  const response = await authorizedFetch(`${API_BASE_URL}/rewards/reports/`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<RewardReportRecord>(response);
+}
+
+export async function reviewRewardReport(
+  reportId: number,
+  payload: ReviewRewardReportPayload,
+): Promise<{ id: number; status: string; message: string }> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/rewards/reports/${reportId}/reviews/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<{ id: number; status: string; message: string }>(
+    response,
+  );
+}
+
+export async function validateRewardCode(
+  payload: RewardValidationPayload,
+): Promise<RewardValidationResponse> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/rewards/reward-validations/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  return handleResponse<RewardValidationResponse>(response);
 }
 
 // ============================================================================

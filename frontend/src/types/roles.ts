@@ -127,6 +127,25 @@ export const canReviewEvidence = (
 };
 
 /**
+ * Helper to check if user can create crime scene cases.
+ * Based on backend tests/permissions this is available to police roles.
+ */
+export const canCreateCrimeSceneCase = (
+  role: UserRole | null | undefined,
+): boolean => {
+  if (!role) return false;
+  const normalized = String(role).trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.includes("officer") ||
+    normalized.includes("detective") ||
+    normalized.includes("sergeant") ||
+    normalized.includes("captain") ||
+    normalized.includes("chief")
+  );
+};
+
+/**
  * Helper to check if user is a coroner
  * Coroner has special permissions for biological evidence
  * Based on backend: evidence.coroner_view_evidence
