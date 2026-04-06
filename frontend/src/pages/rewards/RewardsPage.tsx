@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -34,7 +35,10 @@ interface CreateReportFormValues {
   case_id?: string;
   suspect_id?: string;
   description?: string;
-  info_json?: string;
+  info_entries?: Array<{
+    key?: string;
+    value?: string;
+  }>;
 }
 
 interface ValidateFormValues {
@@ -52,6 +56,15 @@ function getStatusColor(status: RewardReportRecord["status"]): string {
 
 function getStatusLabel(status: RewardReportRecord["status"]): string {
   return status.replace(/_/g, " ");
+}
+
+function formatInfoValue(value: unknown): string {
+  if (value === null || value === undefined) return "-";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return JSON.stringify(value, null, 2);
 }
 
 export default function RewardsPage() {
@@ -162,19 +175,37 @@ export default function RewardsPage() {
     }
 
     let info: Record<string, unknown> | undefined;
-    if (values.info_json?.trim()) {
-      try {
-        const parsed = JSON.parse(values.info_json);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          info = parsed as Record<string, unknown>;
-        } else {
-          message.error("Info JSON must be an object (e.g. {\"key\":\"value\"}).");
+    const infoEntries =
+      values.info_entries?.filter(
+        (entry) => entry?.key?.trim() || entry?.value?.trim(),
+      ) ?? [];
+
+    if (infoEntries.length > 0) {
+      const infoObject: Record<string, unknown> = {};
+
+      for (const entry of infoEntries) {
+        const key = entry.key?.trim();
+        const value = entry.value?.trim();
+
+        if (!key) {
+          message.error("Each additional detail needs a label.");
           return;
         }
-      } catch {
-        message.error("Info JSON is invalid.");
-        return;
+
+        if (!value) {
+          message.error(`Please provide a value for "${key}".`);
+          return;
+        }
+
+        if (key in infoObject) {
+          message.error(`"${key}" is duplicated. Use each label only once.`);
+          return;
+        }
+
+        infoObject[key] = value;
       }
+
+      info = infoObject;
     }
 
     setSubmittingReport(true);
@@ -402,16 +433,71 @@ export default function RewardsPage() {
               />
             </Form.Item>
 
-            <Form.Item
-              name="info_json"
-              label="Info JSON (optional)"
-              extra='Example: {"witness":"A","details":"..."}'
-            >
-              <Input.TextArea
-                rows={screens.md ? 4 : 3}
-                placeholder='{"source":"anonymous","confidence":"high"}'
-              />
-            </Form.Item>
+            <Form.List name="info_entries">
+              {(fields, { add, remove }) => (
+                <Card
+                  size="small"
+                  title="Additional Details (optional)"
+                  extra={
+                    <Button
+                      type="dashed"
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => add({ key: "", value: "" })}
+                    >
+                      Add Detail
+                    </Button>
+                  }
+                >
+                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                    {fields.length === 0 ? (
+                      <Text type="secondary">
+                        Add structured details like source, witness name, contact
+                        method, or location.
+                      </Text>
+                    ) : null}
+                    {fields.map(({ key, ...restField }, index) => (
+                      <div
+                        key={key}
+                        style={{
+                          display: "flex",
+                          gap: 12,
+                          width: "100%",
+                          flexDirection: screens.md ? "row" : "column",
+                          alignItems: screens.md ? "flex-start" : "stretch",
+                        }}
+                      >
+                        <Form.Item
+                          {...restField}
+                          name={[restField.name, "key"]}
+                          label="Label"
+                          style={{ flex: 1, marginBottom: 0 }}
+                        >
+                          <Input placeholder="e.g. Source" />
+                        </Form.Item>
+                        <Form.Item
+                          {...restField}
+                          name={[restField.name, "value"]}
+                          label="Value"
+                          style={{ flex: 2, marginBottom: 0 }}
+                        >
+                          <Input placeholder="e.g. Anonymous caller near central square" />
+                        </Form.Item>
+                        <Button
+                          danger
+                          type="text"
+                          icon={<MinusCircleOutlined />}
+                          onClick={() => remove(index)}
+                          style={{ marginTop: screens.md ? 30 : 0 }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </Space>
+                </Card>
+              )}
+            </Form.List>
 
             <Button type="primary" htmlType="submit" loading={submittingReport}>
               Submit Report
@@ -513,20 +599,27 @@ export default function RewardsPage() {
               <br />
               {detailRecord.investigator_review_note || "-"}
             </Paragraph>
-            <Paragraph style={{ marginBottom: 0 }}>
-              <Text strong>Info (JSON)</Text>
-              <br />
-              <pre
-                style={{
-                  marginTop: 6,
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                  fontSize: 12,
-                }}
-              >
-                {JSON.stringify(detailRecord.info ?? {}, null, 2)}
-              </pre>
-            </Paragraph>
+            <div>
+              <Text strong>Additional Details</Text>
+              <div style={{ marginTop: 8 }}>
+                {Object.keys(detailRecord.info ?? {}).length === 0 ? (
+                  <Text type="secondary">No extra details submitted.</Text>
+                ) : (
+                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                    {Object.entries(detailRecord.info ?? {}).map(([key, value]) => (
+                      <Card key={key} size="small">
+                        <Space direction="vertical" size={2}>
+                          <Text strong>{key}</Text>
+                          <Text style={{ whiteSpace: "pre-wrap" }}>
+                            {formatInfoValue(value)}
+                          </Text>
+                        </Space>
+                      </Card>
+                    ))}
+                  </Space>
+                )}
+              </div>
+            </div>
           </Space>
         )}
       </Modal>

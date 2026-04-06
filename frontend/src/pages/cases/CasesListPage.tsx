@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   DatePicker,
+  Divider,
   Empty,
   Form,
   Grid,
@@ -21,6 +22,8 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import {
   createCrimeSceneCase,
+  type CrimeSceneWitness,
+  getPublicCases,
   getMyCases,
   getMyComplainantCases,
   type CaseSummary,
@@ -36,6 +39,7 @@ interface CasesSection {
   title: string;
   description: string;
   cases: CaseSummary[];
+  actionVariant?: "public" | "default";
 }
 
 interface CrimeSceneCaseFormValues {
@@ -43,7 +47,7 @@ interface CrimeSceneCaseFormValues {
   description: string;
   location: string;
   occurred_at: Dayjs;
-  witnesses_text?: string;
+  witnesses?: CrimeSceneWitness[];
 }
 
 export default function CasesListPage() {
@@ -57,6 +61,7 @@ export default function CasesListPage() {
   const [error, setError] = useState<string | null>(null);
   const [policeCases, setPoliceCases] = useState<CaseSummary[]>([]);
   const [complainantCases, setComplainantCases] = useState<CaseSummary[]>([]);
+  const [publicCases, setPublicCases] = useState<CaseSummary[]>([]);
   const sectionTableHeight = screens.xl ? 430 : screens.md ? 360 : 300;
   const tableScrollX = screens.md ? 1100 : 900;
   const canCreateCase = canCreateCrimeSceneCase(user?.main_role);
@@ -67,6 +72,7 @@ export default function CasesListPage() {
 
     let nextPoliceCases: CaseSummary[] = [];
     let nextComplainantCases: CaseSummary[] = [];
+    let nextPublicCases: CaseSummary[] = [];
     const errors: string[] = [];
 
     try {
@@ -85,10 +91,24 @@ export default function CasesListPage() {
       }
     }
 
+    try {
+      nextPublicCases = await getPublicCases();
+    } catch (err) {
+      if (err instanceof Error) {
+        errors.push(err.message);
+      }
+    }
+
     setPoliceCases(nextPoliceCases);
     setComplainantCases(nextComplainantCases);
+    setPublicCases(nextPublicCases);
 
-    if (!nextPoliceCases.length && !nextComplainantCases.length && errors.length) {
+    if (
+      !nextPoliceCases.length &&
+      !nextComplainantCases.length &&
+      !nextPublicCases.length &&
+      errors.length
+    ) {
       setError(errors[0]);
     }
 
@@ -100,16 +120,12 @@ export default function CasesListPage() {
   }, []);
 
   const handleCreateCrimeSceneCase = async (values: CrimeSceneCaseFormValues) => {
-    let witnessesPayload: unknown = "";
-    const rawWitnesses = values.witnesses_text?.trim();
-    if (rawWitnesses) {
-      try {
-        witnessesPayload = JSON.parse(rawWitnesses);
-      } catch {
-        message.error("Witnesses must be valid JSON (or leave it empty).");
-        return;
-      }
-    }
+    const witnessesPayload = (values.witnesses ?? [])
+      .map((witness) => ({
+        name: witness.name.trim(),
+        phone: witness.phone?.trim() || undefined,
+      }))
+      .filter((witness) => witness.name);
 
     setCreating(true);
     try {
@@ -134,7 +150,9 @@ export default function CasesListPage() {
     }
   };
 
-  const columns: ColumnsType<CaseSummary> = [
+  const buildColumns = (
+    actionVariant: CasesSection["actionVariant"] = "default",
+  ): ColumnsType<CaseSummary> => [
     {
       title: "Case",
       dataIndex: "title",
@@ -193,25 +211,29 @@ export default function CasesListPage() {
           >
             View
           </Button>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            onClick={() => navigate(`/dashboard/cases/${record.id}/evidence`)}
-          >
-            Evidence
-          </Button>
-          <Button
-            size={screens.md ? "middle" : "small"}
-            onClick={() => navigate(`/dashboard/cases/${record.id}/board`)}
-          >
-            Board
-          </Button>
-          <Button
-            type="primary"
-            size={screens.md ? "middle" : "small"}
-            onClick={() => navigate(`/dashboard/cases/${record.id}/report`)}
-          >
-            Report
-          </Button>
+          {actionVariant !== "public" && (
+            <>
+              <Button
+                size={screens.md ? "middle" : "small"}
+                onClick={() => navigate(`/dashboard/cases/${record.id}/evidence`)}
+              >
+                Evidence
+              </Button>
+              <Button
+                size={screens.md ? "middle" : "small"}
+                onClick={() => navigate(`/dashboard/cases/${record.id}/board`)}
+              >
+                Board
+              </Button>
+              <Button
+                type="primary"
+                size={screens.md ? "middle" : "small"}
+                onClick={() => navigate(`/dashboard/cases/${record.id}/report`)}
+              >
+                Report
+              </Button>
+            </>
+          )}
         </Space>
       ),
     },
@@ -233,6 +255,14 @@ export default function CasesListPage() {
   }
 
   const sections: CasesSection[] = [];
+
+  sections.push({
+    title: "Public Cases",
+    description:
+      "Publicly visible case information that any signed-in user can browse.",
+    cases: publicCases,
+    actionVariant: "public",
+  });
 
   if (policeCases.length > 0) {
     sections.push({
@@ -264,8 +294,8 @@ export default function CasesListPage() {
               Cases
             </Title>
             <Text type="secondary">
-              Overview of cases you are involved in as police personnel or
-              complainant.
+              Browse public cases and review the cases connected to you as police
+              personnel or complainant.
             </Text>
           </div>
           {user && (
@@ -346,27 +376,77 @@ export default function CasesListPage() {
                 </Form.Item>
               </Space>
 
-              <Form.Item
-                name="witnesses_text"
-                label="Witnesses (optional JSON)"
-                extra='Example: [{"name":"Witness 1","phone":"0912..."}]'
-              >
-                <Input.TextArea
-                  rows={screens.md ? 3 : 2}
-                  placeholder='[] or [{"name":"..."}]'
-                />
-              </Form.Item>
+              <Divider style={{ margin: "8px 0 16px" }}>Witnesses</Divider>
 
-              <Button type="primary" htmlType="submit" loading={creating}>
-                Create Case
-              </Button>
+              <Form.List name="witnesses">
+                {(fields, { add, remove }) => (
+                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                    {fields.map(({ key, name, ...restField }, index) => (
+                      <Card
+                        key={key}
+                        size="small"
+                        title={`Witness ${index + 1}`}
+                        extra={
+                          <Button
+                            type="text"
+                            danger
+                            onClick={() => remove(name)}
+                          >
+                            Remove
+                          </Button>
+                        }
+                      >
+                        <Form.Item
+                          {...restField}
+                          name={[name, "name"]}
+                          label="Name"
+                          rules={[
+                            { required: true, message: "Witness name is required." },
+                          ]}
+                        >
+                          <Input placeholder="Witness full name" />
+                        </Form.Item>
+
+                        <Form.Item
+                          {...restField}
+                          name={[name, "phone"]}
+                          label="Phone"
+                          extra="Optional. Use digits only."
+                          rules={[
+                            {
+                              pattern: /^\d{10,15}$/,
+                              message: "Phone must be 10 to 15 digits.",
+                            },
+                          ]}
+                        >
+                          <Input placeholder="0912..." />
+                        </Form.Item>
+                      </Card>
+                    ))}
+
+                    <Button
+                      type="dashed"
+                      onClick={() => add({ name: "", phone: "" })}
+                      block
+                    >
+                      Add Witness
+                    </Button>
+                  </Space>
+                )}
+              </Form.List>
+
+              <div style={{ marginTop: 16 }}>
+                <Button type="primary" htmlType="submit" loading={creating}>
+                  Create Case
+                </Button>
+              </div>
             </Form>
           </Card>
         )}
 
-        {sections.length === 0 ? (
+        {sections.every((section) => section.cases.length === 0) ? (
           <Empty
-            description="No cases are currently associated with your account."
+            description="No public or account-related cases are currently available."
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         ) : (
@@ -380,18 +460,25 @@ export default function CasesListPage() {
               <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
                 {section.description}
               </Text>
-              <Table
-                columns={columns}
-                dataSource={section.cases}
-                rowKey="id"
-                size={screens.md ? "middle" : "small"}
-                scroll={{ x: tableScrollX, y: sectionTableHeight }}
-                pagination={{
-                  pageSize: 10,
-                  showSizeChanger: !!screens.md,
-                  showTotal: (total) => `Total ${total} cases`,
-                }}
-              />
+              {section.cases.length === 0 ? (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={`No cases available in "${section.title}".`}
+                />
+              ) : (
+                    <Table
+                  columns={buildColumns(section.actionVariant)}
+                  dataSource={section.cases}
+                  rowKey="id"
+                  size={screens.md ? "middle" : "small"}
+                  scroll={{ x: tableScrollX, y: sectionTableHeight }}
+                  pagination={{
+                    pageSize: 10,
+                    showSizeChanger: !!screens.md,
+                    showTotal: (total) => `Total ${total} cases`,
+                  }}
+                />
+              )}
             </Card>
           ))
         )}

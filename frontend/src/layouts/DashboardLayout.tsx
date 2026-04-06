@@ -108,6 +108,11 @@ const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
 
   if (isStaff) {
     items.push({
+      key: "/dashboard/admin/users",
+      icon: <UserOutlined />,
+      label: "Admin: Users",
+    });
+    items.push({
       key: "/dashboard/admin/roles",
       icon: <SettingOutlined />,
       label: "Admin: Roles",

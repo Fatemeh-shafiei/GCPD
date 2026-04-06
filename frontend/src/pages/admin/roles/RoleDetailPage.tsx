@@ -1,10 +1,36 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router";
-import { Card, Descriptions, Tag, Space, Typography, Button, Skeleton, message } from "antd";
-import { getRole, type Role } from "../../../lib/api";
+import {
+  Card,
+  Descriptions,
+  Tag,
+  Space,
+  Typography,
+  Button,
+  Skeleton,
+  message,
+  Empty,
+  Divider,
+  Flex,
+} from "antd";
+import {
+  getRolePermissions,
+  type RoleWithPermissions,
+  type PermissionOption,
+} from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
+
+function groupPermissionsByApp(permissions: PermissionOption[]) {
+  return permissions.reduce<Record<string, PermissionOption[]>>((acc, perm) => {
+    if (!acc[perm.app_label]) {
+      acc[perm.app_label] = [];
+    }
+    acc[perm.app_label].push(perm);
+    return acc;
+  }, {});
+}
 
 export default function RoleDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -12,7 +38,7 @@ export default function RoleDetailPage() {
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(true);
-  const [role, setRole] = useState<Role | null>(null);
+  const [role, setRole] = useState<RoleWithPermissions | null>(null);
 
   useEffect(() => {
     if (!user?.is_staff) {
@@ -27,7 +53,7 @@ export default function RoleDetailPage() {
 
     const load = async () => {
       try {
-        const data = await getRole(Number(id));
+        const data = await getRolePermissions(Number(id));
         if (!isMounted) return;
         setRole(data);
       } catch (err: any) {
@@ -62,6 +88,8 @@ export default function RoleDetailPage() {
       </Card>
     );
   }
+
+  const permissionsByApp = groupPermissionsByApp(role.permissions);
 
   return (
     <div>
@@ -107,11 +135,36 @@ export default function RoleDetailPage() {
             )}
           </Descriptions.Item>
           <Descriptions.Item label="Permissions Count">
-            {role.permissions_count}
+            {role.permissions.length}
           </Descriptions.Item>
         </Descriptions>
+      </Card>
+
+      <Card style={{ marginTop: 16 }}>
+        <Title level={5} style={{ marginTop: 0 }}>
+          Current Permissions
+        </Title>
+        {role.permissions.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="This role does not have any permissions yet."
+          />
+        ) : (
+          Object.entries(permissionsByApp).map(([appLabel, items]) => (
+            <div key={appLabel}>
+              <Text strong>{appLabel}</Text>
+              <Flex gap={8} wrap style={{ marginTop: 8 }}>
+                {items.map((permission) => (
+                  <Tag key={permission.codename} color="blue">
+                    {permission.name}
+                  </Tag>
+                ))}
+              </Flex>
+              <Divider style={{ margin: "16px 0" }} />
+            </div>
+          ))
+        )}
       </Card>
     </div>
   );
 }
-

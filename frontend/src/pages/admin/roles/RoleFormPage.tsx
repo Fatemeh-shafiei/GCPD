@@ -11,20 +11,23 @@ import {
   Space,
   Skeleton,
   message,
+  Tag,
+  Empty,
+  Divider,
+  Flex,
 } from "antd";
 import {
   createRole,
   updateRole,
-  getRole,
+  getRolePermissions,
   getAvailablePermissions,
-  type Role,
   type RoleCreateUpdatePayload,
   type PermissionOption,
 } from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
 
 const { Title, Paragraph } = Typography;
-const { TextArea } = Input;
+const { TextArea, Search } = Input;
 
 interface FormValues {
   name: string;
@@ -35,6 +38,7 @@ interface FormValues {
 }
 
 export default function RoleFormPage() {
+  const [form] = Form.useForm<FormValues>();
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
@@ -42,8 +46,11 @@ export default function RoleFormPage() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [role, setRole] = useState<Role | null>(null);
   const [permissions, setPermissions] = useState<PermissionOption[]>([]);
+  const [selectedPermissionCodes, setSelectedPermissionCodes] = useState<string[]>(
+    [],
+  );
+  const [permissionSearch, setPermissionSearch] = useState("");
 
   useEffect(() => {
     if (!user?.is_staff) {
@@ -59,13 +66,31 @@ export default function RoleFormPage() {
       try {
         const [perms, existingRole] = await Promise.all([
           getAvailablePermissions(),
-          isEdit && id ? getRole(Number(id)) : Promise.resolve(null),
+          isEdit && id ? getRolePermissions(Number(id)) : Promise.resolve(null),
         ]);
 
         if (!isMounted) return;
         setPermissions(perms);
         if (existingRole) {
-          setRole(existingRole);
+          const currentCodes = existingRole.permissions.map(
+            (permission) => permission.codename,
+          );
+          setSelectedPermissionCodes(currentCodes);
+          form.setFieldsValue({
+            name: existingRole.name,
+            description: existingRole.description,
+            is_active: existingRole.is_active,
+            is_exclusive: existingRole.is_exclusive,
+            permission_codenames: currentCodes,
+          });
+        } else {
+          form.setFieldsValue({
+            name: "",
+            description: "",
+            is_active: true,
+            is_exclusive: false,
+            permission_codenames: [],
+          });
         }
       } catch (err: any) {
         if (!isMounted) return;
@@ -82,7 +107,7 @@ export default function RoleFormPage() {
     return () => {
       isMounted = false;
     };
-  }, [id, isEdit]);
+  }, [form, id, isEdit]);
 
   const handleSubmit = async (values: FormValues) => {
     setSubmitting(true);
@@ -92,7 +117,7 @@ export default function RoleFormPage() {
       description: values.description,
       is_active: values.is_active,
       is_exclusive: values.is_exclusive,
-      permission_codenames: values.permission_codenames,
+      permission_codenames: selectedPermissionCodes,
     };
 
     try {
@@ -111,23 +136,40 @@ export default function RoleFormPage() {
     }
   };
 
-  const initialPermissions: string[] = [];
+  const selectedPermissions = permissions.filter((permission) =>
+    selectedPermissionCodes.includes(permission.codename),
+  );
 
-  const initialValues: Partial<FormValues> = role
-    ? {
-        name: role.name,
-        description: role.description,
-        is_active: role.is_active,
-        is_exclusive: role.is_exclusive,
-        permission_codenames: initialPermissions,
-      }
-    : {
-        name: "",
-        description: "",
-        is_active: true,
-        is_exclusive: false,
-        permission_codenames: [],
-      };
+  const availablePermissions = permissions.filter(
+    (permission) => !selectedPermissionCodes.includes(permission.codename),
+  );
+
+  const filteredAvailablePermissions = availablePermissions.filter((permission) => {
+    const query = permissionSearch.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      permission.name.toLowerCase().includes(query) ||
+      permission.codename.toLowerCase().includes(query) ||
+      permission.app_label.toLowerCase().includes(query)
+    );
+  });
+
+  const addPermission = (codename: string) => {
+    setSelectedPermissionCodes((prev) => {
+      if (prev.includes(codename)) return prev;
+      const next = [...prev, codename];
+      form.setFieldValue("permission_codenames", next);
+      return next;
+    });
+  };
+
+  const removePermission = (codename: string) => {
+    setSelectedPermissionCodes((prev) => {
+      const next = prev.filter((item) => item !== codename);
+      form.setFieldValue("permission_codenames", next);
+      return next;
+    });
+  };
 
   if (loading) {
     return (
@@ -156,8 +198,8 @@ export default function RoleFormPage() {
 
       <Card>
         <Form<FormValues>
+          form={form}
           layout="vertical"
-          initialValues={initialValues}
           onFinish={handleSubmit}
         >
           <Form.Item
@@ -181,21 +223,72 @@ export default function RoleFormPage() {
             />
           </Form.Item>
 
-          <Form.Item
-            label="Permissions"
-            name="permission_codenames"
-            tooltip="Choose backend permissions this role should have."
-          >
-            <Select
-              mode="multiple"
-              placeholder="Search permissions by name or codename"
-              optionFilterProp="label"
-              options={permissions.map((perm) => ({
-                label: `${perm.app_label}: ${perm.name} (${perm.codename})`,
-                value: perm.codename,
-              }))}
-            />
+          <Form.Item name="permission_codenames" hidden>
+            <Input />
           </Form.Item>
+
+          <Divider>Permissions</Divider>
+
+          <Card
+            size="small"
+            title="Current permissions"
+            style={{ marginBottom: 16 }}
+          >
+            {selectedPermissions.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="No permissions selected yet."
+              />
+            ) : (
+              <Flex gap={8} wrap>
+                {selectedPermissions.map((permission) => (
+                  <Tag
+                    key={permission.codename}
+                    closable
+                    onClose={(event) => {
+                      event.preventDefault();
+                      removePermission(permission.codename);
+                    }}
+                    color="blue"
+                  >
+                    {permission.app_label}: {permission.name}
+                  </Tag>
+                ))}
+              </Flex>
+            )}
+          </Card>
+
+          <Card
+            size="small"
+            title="Add permissions"
+            extra={
+              <span style={{ color: "rgba(0,0,0,0.45)" }}>
+                {availablePermissions.length} available
+              </span>
+            }
+          >
+            <Search
+              placeholder="Search available permissions by app, name, or codename"
+              allowClear
+              value={permissionSearch}
+              onChange={(event) => setPermissionSearch(event.target.value)}
+              style={{ marginBottom: 12 }}
+            />
+
+            <Select
+              showSearch
+              placeholder="Select a permission to add"
+              optionFilterProp="label"
+              style={{ width: "100%" }}
+              value={undefined}
+              onSelect={(value) => addPermission(String(value))}
+              options={filteredAvailablePermissions.map((permission) => ({
+                label: `${permission.app_label}: ${permission.name} (${permission.codename})`,
+                value: permission.codename,
+              }))}
+              notFoundContent="No more matching permissions to add"
+            />
+          </Card>
 
           <Space size="large">
             <Form.Item
@@ -228,4 +321,3 @@ export default function RoleFormPage() {
     </div>
   );
 }
-

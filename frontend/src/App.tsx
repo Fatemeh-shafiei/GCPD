@@ -35,6 +35,7 @@ import AdminIndexPage from "./pages/admin";
 import RolesListPage from "./pages/admin/roles/RolesListPage";
 import RoleDetailPage from "./pages/admin/roles/RoleDetailPage";
 import RoleFormPage from "./pages/admin/roles/RoleFormPage";
+import UserRoleManagementPage from "./pages/admin/users/UserRoleManagementPage";
 
 function App() {
   const { isAuthenticated, setAuth, accessToken, refreshToken, logout, user } =
@@ -131,6 +132,10 @@ function App() {
                 {user?.is_staff && (
                   <>
                     <Route path="admin" element={<AdminIndexPage />} />
+                    <Route
+                      path="admin/users"
+                      element={<UserRoleManagementPage />}
+                    />
                     <Route
                       path="admin/roles"
                       element={<RolesListPage />}

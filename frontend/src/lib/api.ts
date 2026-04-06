@@ -294,7 +294,12 @@ export interface CreateCrimeSceneCasePayload {
   description: string;
   location: string;
   occurred_at: string;
-  witnesses: unknown;
+  witnesses: CrimeSceneWitness[];
+}
+
+export interface CrimeSceneWitness {
+  name: string;
+  phone?: string;
 }
 
 export interface CasePublicUser extends RawPublicUser {}
@@ -1450,10 +1455,38 @@ export interface Role {
   updated_at: string;
 }
 
+export interface RoleWithPermissions {
+  id: number;
+  name: string;
+  description: string;
+  group_name: string | null;
+  is_active: boolean;
+  is_exclusive: boolean;
+  permissions: PermissionOption[];
+}
+
 export interface RoleMinimal {
   id: number;
   name: string;
   is_active: boolean;
+  is_exclusive: boolean;
+}
+
+export interface AdminUserRoleRecord {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  national_id: string;
+  is_active: boolean;
+  is_staff: boolean;
+  main_role: number | null;
+  role_name: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface PermissionOption {
@@ -1495,6 +1528,21 @@ export async function getRole(roleId: number): Promise<Role> {
     },
   );
   return handleResponse<Role>(response);
+}
+
+/**
+ * Get a single role together with its current permissions.
+ */
+export async function getRolePermissions(
+  roleId: number,
+): Promise<RoleWithPermissions> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/roles/${roleId}/permissions/`,
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+  return handleResponse<RoleWithPermissions>(response);
 }
 
 /**
@@ -1582,4 +1630,34 @@ export async function getAvailableRoles(): Promise<RoleMinimal[]> {
     },
   );
   return handleResponse<RoleMinimal[]>(response);
+}
+
+/**
+ * List users for admin role assignment.
+ */
+export async function getUsersForRoleManagement(): Promise<
+  AdminUserRoleRecord[]
+> {
+  const response = await authorizedFetch(`${API_BASE_URL}/accounts/users/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<AdminUserRoleRecord[]>(response);
+}
+
+/**
+ * Update a user's main role.
+ */
+export async function updateUserRole(
+  userId: number,
+  mainRoleId: number | null,
+): Promise<AdminUserRoleRecord> {
+  const response = await authorizedFetch(
+    `${API_BASE_URL}/accounts/users/${userId}/role/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ main_role: mainRoleId }),
+    },
+  );
+  return handleResponse<AdminUserRoleRecord>(response);
 }
