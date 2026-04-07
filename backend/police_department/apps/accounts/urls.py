@@ -7,6 +7,8 @@ from .views import (
     ActiveUsersCountView,
     ActiveStaffCountView,
     SolvedCasesCountView,
+    UserRoleManagementListView,
+    UserRoleManagementUpdateView,
     RoleListView,
     RoleCreateView,
     RoleDetailView,
@@ -29,7 +31,11 @@ urlpatterns = [
     path('stats/active-users/', ActiveUsersCountView.as_view(), name='stats-active-users'),
     path('stats/active-staff/', ActiveStaffCountView.as_view(), name='stats-active-staff'),
     path('stats/solved-cases/', SolvedCasesCountView.as_view(), name='stats-solved-cases'),
-    
+
+    # User role management
+    path('users/', UserRoleManagementListView.as_view(), name='user-role-management-list'),
+    path('users/<int:pk>/role/', UserRoleManagementUpdateView.as_view(), name='user-role-management-update'),
+
     # Role Management (CRUD)
     path('roles/', RoleListView.as_view(), name='role-list'),
     path('roles/create/', RoleCreateView.as_view(), name='role-create'),

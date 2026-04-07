@@ -6,6 +6,7 @@ from django.db import transaction
 
 RBAC = {
     "Citizen": {
+        "is_exclusive": False,
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
@@ -16,6 +17,7 @@ RBAC = {
         ],
     },
     "Police Officer": {
+        "is_exclusive": False,
         "perms": [
             "evidence.submit_evidence",
             "evidence.review_evidence",
@@ -34,6 +36,7 @@ RBAC = {
         ],
     },
     "Patrol Officer": {
+        "is_exclusive": False,
         "perms": [
             "evidence.submit_evidence",
             "evidence.review_evidence",
@@ -47,6 +50,7 @@ RBAC = {
         ],
     },
     "Cadet": {
+        "is_exclusive": False,
         "perms": [
             "complaints.review_complaint",
             "complaints.submit_complaint",
@@ -55,6 +59,7 @@ RBAC = {
         ],
     },
     "Detective": {
+        "is_exclusive": False,
         "perms": [
             "evidence.review_evidence",
             "complaints.submit_complaint",
@@ -79,6 +84,7 @@ RBAC = {
         ],
     },
     "Sergeant": {
+        "is_exclusive": False,
         "perms": [
            "evidence.review_evidence",
             "complaints.submit_complaint",
@@ -93,6 +99,7 @@ RBAC = {
         ],
     },
     "Judge": {
+        "is_exclusive": False,
         "perms": [
             "complaints.submit_complaint",
             "complaints.edit_complaint",
@@ -105,6 +112,7 @@ RBAC = {
         ],
     },
     "Chief": {
+        "is_exclusive": True,
         "perms": [
             "evidence.authority_view_evidence",
             "evidence.review_evidence",
@@ -129,6 +137,7 @@ RBAC = {
         ],
     },
     "Captain": {
+        "is_exclusive": True,
         "perms": [
             "interrogations.review_interrogation",
             "interrogations.approve_interrogation",
@@ -147,6 +156,7 @@ RBAC = {
         ],
     },
     "Coroner": {
+        "is_exclusive": False,
         "perms": [
             "evidence.coroner_view_evidence",
             "complaints.submit_complaint",
@@ -165,11 +175,20 @@ class Command(BaseCommand):
             # Ensure Role -> Group link exists
             role, created = Role.objects.get_or_create(
                 name=role_name,
-                defaults={"group": group},
+                defaults={
+                    "group": group,
+                    "is_exclusive": cfg.get("is_exclusive", False),
+                },
             )
+            fields_to_update = []
             if not created and getattr(role, "group_id", None) != group.id:
                 role.group = group
-                role.save(update_fields=["group"])
+                fields_to_update.append("group")
+            if role.is_exclusive != cfg.get("is_exclusive", False):
+                role.is_exclusive = cfg.get("is_exclusive", False)
+                fields_to_update.append("is_exclusive")
+            if fields_to_update:
+                role.save(update_fields=fields_to_update)
 
             # Assign permissions (replace group perms with exactly these, if you want)
             perm_objs = []

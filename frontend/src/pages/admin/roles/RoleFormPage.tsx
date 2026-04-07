@@ -302,7 +302,7 @@ export default function RoleFormPage() {
               label="Exclusive Role"
               name="is_exclusive"
               valuePropName="checked"
-              tooltip="Exclusive roles are intended to be the user's primary role."
+              tooltip="Exclusive roles can be assigned to only one user at a time."
             >
               <Switch />
             </Form.Item>

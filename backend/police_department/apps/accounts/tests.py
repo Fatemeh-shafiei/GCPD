@@ -1,6 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 from django.db import models
+from django.contrib.auth.models import Group
 from rest_framework import status
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
@@ -456,3 +457,106 @@ class DashboardStatsTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["state"], "closed")
         self.assertEqual(response.data["count"], 2)
+
+
+class UserRoleManagementTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.citizen_group = Group.objects.create(name="Citizen")
+        self.captain_group = Group.objects.create(name="Captain")
+
+        self.citizen_role = Role.objects.create(
+            name="Citizen",
+            group=self.citizen_group,
+            is_active=True,
+        )
+        self.captain_role = Role.objects.create(
+            name="Captain",
+            group=self.captain_group,
+            is_active=True,
+            is_exclusive=True,
+        )
+
+        self.admin = User.objects.create_user(
+            username="admin",
+            email="admin@example.com",
+            password="SecurePass123!",
+            phone="09125550222",
+            national_id="9000000022",
+            first_name="Ada",
+            last_name="Admin",
+            is_staff=True,
+            main_role=self.citizen_role,
+        )
+        self.client.force_authenticate(self.admin)
+
+        self.target_user = User.objects.create_user(
+            username="target",
+            email="target@example.com",
+            password="SecurePass123!",
+            phone="09125550223",
+            national_id="9000000023",
+            first_name="Target",
+            last_name="User",
+            main_role=self.citizen_role,
+        )
+        self.target_user.groups.set([self.citizen_group])
+
+        self.existing_captain = User.objects.create_user(
+            username="captain_holder",
+            email="captain_holder@example.com",
+            password="SecurePass123!",
+            phone="09125550224",
+            national_id="9000000024",
+            first_name="Casey",
+            last_name="Captain",
+            main_role=self.captain_role,
+        )
+        self.existing_captain.groups.set([self.captain_group])
+
+    def test_staff_admin_can_list_users_for_role_management(self):
+        response = self.client.get(reverse("user-role-management-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 3)
+        target_row = next(row for row in response.data if row["id"] == self.target_user.id)
+        self.assertEqual(target_row["full_name"], "Target User")
+        self.assertEqual(target_row["role_name"], "Citizen")
+
+    def test_staff_admin_can_update_user_role_and_sync_group(self):
+        self.existing_captain.main_role = self.citizen_role
+        self.existing_captain.save(update_fields=["main_role", "updated_at"])
+        self.existing_captain.groups.set([self.citizen_group])
+
+        response = self.client.patch(
+            reverse("user-role-management-update", args=[self.target_user.id]),
+            {"main_role": self.captain_role.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.target_user.refresh_from_db()
+        self.assertEqual(self.target_user.main_role, self.captain_role)
+        self.assertEqual(response.data["role_name"], "Captain")
+        self.assertQuerySetEqual(
+            self.target_user.groups.order_by("name"),
+            [self.captain_group],
+            transform=lambda group: group,
+        )
+
+    def test_staff_admin_cannot_assign_taken_exclusive_role(self):
+        response = self.client.patch(
+            reverse("user-role-management-update", args=[self.target_user.id]),
+            {"main_role": self.captain_role.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("already assigned", str(response.data["main_role"][0]))
+
+    def test_available_roles_include_is_exclusive(self):
+        response = self.client.get(reverse("available-roles"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        captain_row = next(row for row in response.data if row["id"] == self.captain_role.id)
+        self.assertIs(captain_row["is_exclusive"], True)

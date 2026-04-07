@@ -165,30 +165,41 @@ export default function UserRoleManagementPage() {
     {
       title: "Change Role",
       key: "change-role",
-      render: (_value, record) => (
-        <Select
-          style={{ width: 220 }}
-          value={pendingRoles[record.id] ?? null}
-          placeholder="Select role"
-          allowClear
-          onChange={(value) =>
-            handleRoleSelection(record.id, value == null ? null : Number(value))
-          }
-          options={roles.map((role) => ({
-            label:
-              role.is_exclusive &&
-              exclusiveRoleAssignments.get(role.id) &&
-              exclusiveRoleAssignments.get(role.id)?.id !== record.id
-                ? `${role.name} (already assigned)`
+      render: (_value, record) => {
+        const options = roles.map((role) => {
+          const assignedUser = exclusiveRoleAssignments.get(role.id);
+          const isTakenByAnotherUser =
+            role.is_exclusive &&
+            assignedUser != null &&
+            assignedUser.id !== record.id;
+
+          const assignedUserName =
+            assignedUser?.full_name || assignedUser?.username || "another user";
+
+          return {
+            label: isTakenByAnotherUser
+              ? `${role.name} (assigned to ${assignedUserName})`
+              : role.is_exclusive
+                ? `${role.name} (exclusive)`
                 : role.name,
             value: role.id,
-            disabled:
-              role.is_exclusive &&
-              exclusiveRoleAssignments.get(role.id) != null &&
-              exclusiveRoleAssignments.get(role.id)?.id !== record.id,
-          }))}
-        />
-      ),
+            disabled: isTakenByAnotherUser,
+          };
+        });
+
+        return (
+          <Select
+            style={{ width: 260 }}
+            value={pendingRoles[record.id] ?? null}
+            placeholder="Select role"
+            allowClear
+            onChange={(value) =>
+              handleRoleSelection(record.id, value == null ? null : Number(value))
+            }
+            options={options}
+          />
+        );
+      },
     },
     {
       title: "Actions",
@@ -219,7 +230,8 @@ export default function UserRoleManagementPage() {
             User Role Management
           </Title>
           <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            Review system users and update their assigned role.
+            Review system users and update their assigned role. Exclusive roles
+            such as Captain and Chief can only belong to one user at a time.
           </Paragraph>
         </div>
       </Space>

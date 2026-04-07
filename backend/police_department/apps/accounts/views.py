@@ -1,7 +1,16 @@
 from django.shortcuts import render
 from django.db.models import Q
 from .models import Role, User
-from .serializer import UserSerializer, LoginSerializer, RoleSerializer, RoleCreateUpdateSerializer, RoleMinimalSerializer, RolePermissionsSerializer
+from .serializer import (
+    UserSerializer,
+    LoginSerializer,
+    RoleSerializer,
+    RoleCreateUpdateSerializer,
+    RoleMinimalSerializer,
+    RolePermissionsSerializer,
+    AdminUserRoleSerializer,
+    UserRoleAssignmentSerializer,
+)
 from apps.cases.models import BaseCase
 from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.views import APIView
@@ -13,7 +22,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from rest_framework import generics
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasStaffOrPerm
 
 # Create your views here.
 @extend_schema(
@@ -166,6 +175,43 @@ class SolvedCasesCountView(APIView):
     def get(self, request):
         solved_count = BaseCase.objects.filter(status=BaseCase.Status.CLOSED).count()
         return Response({"count": solved_count, "state": BaseCase.Status.CLOSED})
+
+
+@extend_schema(
+    tags=["accounts"],
+    summary="List users for role assignment",
+    description="Return system users with their current primary role for the admin role-management panel.",
+    responses={200: AdminUserRoleSerializer(many=True)},
+)
+class UserRoleManagementListView(generics.ListAPIView):
+    queryset = User.objects.select_related("main_role").all().order_by("username")
+    serializer_class = AdminUserRoleSerializer
+    permission_classes = [IsAuthenticated, HasStaffOrPerm("accounts.assign_role")]
+
+
+@extend_schema(
+    tags=["accounts"],
+    summary="Update a user's primary role",
+    description="Assign or clear a user's primary role for the admin role-management panel.",
+    request=UserRoleAssignmentSerializer,
+    responses={200: AdminUserRoleSerializer},
+)
+class UserRoleManagementUpdateView(generics.RetrieveUpdateAPIView):
+    queryset = User.objects.select_related("main_role").all()
+    permission_classes = [IsAuthenticated, HasStaffOrPerm("accounts.assign_role")]
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return UserRoleAssignmentSerializer
+        return AdminUserRoleSerializer
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        return Response(AdminUserRoleSerializer(instance).data)
 
 
 # ==================== Role Management Views ====================

@@ -128,6 +128,71 @@ class UserPublicSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminUserRoleSerializer(serializers.ModelSerializer):
+    full_name = serializers.CharField(read_only=True)
+    role_name = serializers.CharField(source="main_role.name", read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "full_name",
+            "email",
+            "phone",
+            "national_id",
+            "is_active",
+            "is_staff",
+            "main_role",
+            "role_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class UserRoleAssignmentSerializer(serializers.ModelSerializer):
+    main_role = serializers.PrimaryKeyRelatedField(
+        queryset=Role.objects.all(),
+        allow_null=True,
+        required=True,
+    )
+
+    class Meta:
+        model = User
+        fields = ["main_role"]
+
+    def validate_main_role(self, value):
+        if value is None:
+            return value
+
+        if not value.is_active:
+            raise serializers.ValidationError("Only active roles can be assigned.")
+
+        if value.is_exclusive:
+            user = self.instance
+            if user and value.users.exclude(pk=user.pk).exists():
+                raise serializers.ValidationError(
+                    "This exclusive role is already assigned to another user."
+                )
+
+        return value
+
+    def update(self, instance, validated_data):
+        next_role = validated_data["main_role"]
+        instance.main_role = next_role
+        instance.save(update_fields=["main_role", "updated_at"])
+
+        if next_role and getattr(next_role, "group", None):
+            instance.groups.set([next_role.group])
+        else:
+            instance.groups.clear()
+
+        return instance
+
+
 class RoleSerializer(serializers.ModelSerializer):
     """
     Serializer for Role CRUD operations.
@@ -237,7 +302,7 @@ class RoleMinimalSerializer(serializers.ModelSerializer):
     """Minimal role serializer for user display."""
     class Meta:
         model = Role
-        fields = ['id', 'name', 'is_active']
+        fields = ['id', 'name', 'is_active', 'is_exclusive']
         read_only_fields = fields
 
 
