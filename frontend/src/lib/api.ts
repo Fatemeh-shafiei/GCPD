@@ -1339,10 +1339,32 @@ export interface RewardReportRecord {
     | "pending_investigator_review"
     | "approved"
     | "rejected";
+  can_review_as_officer?: boolean;
+  can_review_as_investigator?: boolean;
   description: string;
   officer_review_note: string;
   investigator_review_note: string;
+  issued_reward?: {
+    id: number;
+    amount: number;
+    reward_code: string;
+    is_active: boolean;
+    created_at: string;
+  } | null;
   info: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssuedRewardRecord {
+  id: number;
+  report_id: number;
+  report_status: string;
+  case_id: number | null;
+  suspect_id: number | null;
+  amount: number;
+  reward_code: string;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1357,6 +1379,7 @@ export interface CreateRewardReportPayload {
 export interface ReviewRewardReportPayload {
   action: "approve" | "reject";
   note?: string;
+  reward_amount?: number;
 }
 
 export interface RewardValidationPayload {
@@ -1382,6 +1405,13 @@ export async function getRewardReports(): Promise<RewardReportRecord[]> {
     headers: getAuthHeaders(),
   });
   return handleResponse<RewardReportRecord[]>(response);
+}
+
+export async function getMyRewards(): Promise<IssuedRewardRecord[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/rewards/my/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<IssuedRewardRecord[]>(response);
 }
 
 export async function getRewardReport(

@@ -391,6 +391,7 @@ class Command(BaseCommand):
 
     def create_sample_data(self):
         """Create sample cases, suspects, interrogations, and evidence for testing."""
+        from apps.rewards.models import Report
 
         users = self._get_sample_users()
         self._reset_existing_sample_data()
@@ -430,6 +431,12 @@ class Command(BaseCommand):
         suspect_intense.transition_to(Suspect.Status.UNDER_SERGEANT_REVIEW)
         suspect_intense.transition_to(Suspect.Status.WANTED)
         suspect_intense.transition_to(Suspect.Status.INTENSE_WANTED)
+        intense_pursuit_days = 45
+        intense_created_at = timezone.now() - timedelta(days=intense_pursuit_days)
+        Suspect.objects.filter(pk=suspect_intense.pk).update(
+            created_at=intense_created_at,
+            wanted_score=intense_pursuit_days * suspect_intense.crime_level,
+        )
 
         interrogation_case = self._create_assigned_crime_scene_case(
             title=f"{self.SAMPLE_CASE_TITLE_PREFIX} Interrogation Workflow",
@@ -458,6 +465,19 @@ class Command(BaseCommand):
         interrogation_suspect.transition_to(Suspect.Status.WANTED)
         interrogation_suspect.transition_to(Suspect.Status.ARRESTED)
 
+        detective_queue_report = Report.objects.create(
+            informant=users["citizen"],
+            case=arrest_case,
+            suspect=suspect_wanted,
+            description="Seeded reward report that has already been forwarded by the police officer and is waiting for detective review.",
+            officer_review_note="Forwarded to detective as part of seeded workflow data.",
+            info={
+                "source": "seeded test data",
+                "priority": "detective queue",
+            },
+        )
+        detective_queue_report.transition_to(Report.Status.PENDING_INVESTIGATOR_REVIEW)
+
         self._create_sample_evidence(arrest_case, interrogation_case, users)
 
         interrogation_count = Interrogation.objects.filter(case=interrogation_case).count()
@@ -465,7 +485,8 @@ class Command(BaseCommand):
             "✓ Seeded workflow data: "
             f"{arrest_case.title} (case #{arrest_case.id}) and "
             f"{interrogation_case.title} (case #{interrogation_case.id}), "
-            f"with {interrogation_count} interrogation record(s)"
+            f"with {interrogation_count} interrogation record(s) and "
+            f"reward report #{detective_queue_report.id} pending detective review"
         )
 
     def _get_sample_users(self):
@@ -483,6 +504,8 @@ class Command(BaseCommand):
         }
 
     def _reset_existing_sample_data(self):
+        from apps.rewards.models import Report, Reward
+
         if not self._payments_table_available:
             self.stdout.write(
                 self.style.WARNING(
@@ -498,6 +521,8 @@ class Command(BaseCommand):
             return
 
         case_ids = list(sample_cases.values_list("id", flat=True))
+        Reward.objects.filter(report__case_id__in=case_ids).delete()
+        Report.objects.filter(case_id__in=case_ids).delete()
         Trial.objects.filter(case_id__in=case_ids).delete()
         Interrogation.objects.filter(case_id__in=case_ids).delete()
         Suspect.objects.filter(case_id__in=case_ids).delete()

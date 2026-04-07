@@ -3,10 +3,49 @@ from rest_framework import serializers
 from .models import Report, Reward
 
 
+class RewardIssuedSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Reward
+        fields = [
+            "id",
+            "amount",
+            "reward_code",
+            "is_active",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class RewardOwnedSerializer(serializers.ModelSerializer):
+    report_id = serializers.IntegerField(source="report.id", read_only=True)
+    report_status = serializers.CharField(source="report.status", read_only=True)
+    case_id = serializers.IntegerField(source="report.case.id", read_only=True)
+    suspect_id = serializers.IntegerField(source="report.suspect.id", read_only=True)
+
+    class Meta:
+        model = Reward
+        fields = [
+            "id",
+            "report_id",
+            "report_status",
+            "case_id",
+            "suspect_id",
+            "amount",
+            "reward_code",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
 class RewardReportListSerializer(serializers.ModelSerializer):
     informant_id = serializers.IntegerField(source="informant.id", read_only=True)
     suspect_id = serializers.IntegerField(source="suspect.id", read_only=True)
     case_id = serializers.IntegerField(source="case.id", read_only=True)
+    can_review_as_officer = serializers.SerializerMethodField()
+    can_review_as_investigator = serializers.SerializerMethodField()
+    issued_reward = serializers.SerializerMethodField()
 
     class Meta:
         model = Report
@@ -16,6 +55,9 @@ class RewardReportListSerializer(serializers.ModelSerializer):
             "suspect_id",
             "case_id",
             "status",
+            "can_review_as_officer",
+            "can_review_as_investigator",
+            "issued_reward",
             "description",
             "officer_review_note",
             "investigator_review_note",
@@ -24,6 +66,52 @@ class RewardReportListSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def _has_perm(self, user, perm: str) -> bool:
+        role = getattr(user, "main_role", None)
+        return bool(user and user.is_authenticated and role and role.has_perm(perm))
+
+    def get_can_review_as_officer(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and obj.informant_id != user.id
+            and obj.status == Report.Status.PENDING_OFFICER_REVIEW
+            and (
+                self._has_perm(user, "rewards.review_reward_report_officer")
+                or self._has_perm(user, "rewards.view_reward_report_queue")
+            )
+            and obj.case_id
+            and obj.case
+            and obj.case.police_officer_id == user.id
+        )
+
+    def get_can_review_as_investigator(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and obj.informant_id != user.id
+            and obj.status == Report.Status.PENDING_INVESTIGATOR_REVIEW
+            and self._has_perm(user, "rewards.review_reward_report_investigator")
+            and obj.case_id
+            and obj.case
+            and obj.case.detective_id == user.id
+        )
+
+    def get_issued_reward(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        try:
+            reward = obj.reward
+        except Reward.DoesNotExist:
+            reward = None
+        if not reward or not user or not user.is_authenticated:
+            return None
+        if obj.informant_id != user.id:
+            return None
+        return RewardIssuedSerializer(reward).data
 
 
 class RewardReportCreateSerializer(serializers.ModelSerializer):
@@ -76,6 +164,7 @@ class RewardReportCreateSerializer(serializers.ModelSerializer):
 class RewardReportReviewSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["approve", "reject"])
     note = serializers.CharField(required=False, allow_blank=True)
+    reward_amount = serializers.IntegerField(required=False, min_value=1)
 
 
 class RewardValidateSerializer(serializers.Serializer):

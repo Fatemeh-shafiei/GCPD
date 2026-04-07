@@ -8,6 +8,7 @@ import {
   Form,
   Grid,
   Input,
+  InputNumber,
   Modal,
   Space,
   Table,
@@ -19,10 +20,12 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import {
   createRewardReport,
+  getMyRewards,
   getRewardReport,
   getRewardReports,
   reviewRewardReport,
   validateRewardCode,
+  type IssuedRewardRecord,
   type RewardReportRecord,
   type RewardValidationResponse,
 } from "../../lib/api";
@@ -67,6 +70,10 @@ function formatInfoValue(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+function formatRewardAmount(value: number): string {
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
 export default function RewardsPage() {
   const screens = useBreakpoint();
   const { user } = useAuth();
@@ -79,6 +86,7 @@ export default function RewardsPage() {
   const [reviewLoading, setReviewLoading] = useState(false);
 
   const [reports, setReports] = useState<RewardReportRecord[]>([]);
+  const [issuedRewards, setIssuedRewards] = useState<IssuedRewardRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [validationResult, setValidationResult] =
     useState<RewardValidationResponse | null>(null);
@@ -91,20 +99,29 @@ export default function RewardsPage() {
   const [reviewRecord, setReviewRecord] = useState<RewardReportRecord | null>(null);
   const [reviewAction, setReviewAction] = useState<"approve" | "reject">("approve");
   const [reviewNote, setReviewNote] = useState("");
+  const [manualRewardAmount, setManualRewardAmount] = useState<number | null>(null);
 
   const tableY = screens.xl ? 420 : screens.md ? 340 : 260;
+  const normalizedUserRole = String(user?.main_role ?? "").trim().toLowerCase();
+  const canUseOfficerReviewUi = normalizedUserRole === "police officer";
+  const canUseInvestigatorReviewUi = normalizedUserRole === "detective";
 
   const loadReports = async () => {
     setLoading(true);
     setError(null);
     try {
-      const rows = await getRewardReports();
+      const [rows, rewards] = await Promise.all([
+        getRewardReports(),
+        getMyRewards(),
+      ]);
       setReports(rows);
+      setIssuedRewards(rewards);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to load reward reports.";
       setError(msg);
       setReports([]);
+      setIssuedRewards([]);
     } finally {
       setLoading(false);
     }
@@ -136,21 +153,37 @@ export default function RewardsPage() {
     setReviewRecord(record);
     setReviewAction(action);
     setReviewNote("");
+    setManualRewardAmount(null);
     setReviewOpen(true);
   };
 
+  const requiresManualRewardAmount =
+    reviewAction === "approve" &&
+    reviewRecord?.status === "pending_investigator_review" &&
+    reviewRecord?.suspect_id == null;
+
   const submitReview = async () => {
     if (!reviewRecord) return;
+    if (requiresManualRewardAmount && (!manualRewardAmount || manualRewardAmount < 1)) {
+      message.error(
+        "Please enter the reward amount for a case-only report before approving it.",
+      );
+      return;
+    }
     setReviewLoading(true);
     try {
       const result = await reviewRewardReport(reviewRecord.id, {
         action: reviewAction,
         note: reviewNote.trim() || undefined,
+        reward_amount: requiresManualRewardAmount
+          ? manualRewardAmount ?? undefined
+          : undefined,
       });
       message.success(result.message || "Review submitted.");
       setReviewOpen(false);
       setReviewRecord(null);
       setReviewNote("");
+      setManualRewardAmount(null);
       await loadReports();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to submit review.";
@@ -165,6 +198,7 @@ export default function RewardsPage() {
     const parsedSuspectId = values.suspect_id
       ? Number(values.suspect_id)
       : undefined;
+    const trimmedDescription = values.description?.trim() || "";
 
     if (
       (values.case_id && (!parsedCaseId || Number.isNaN(parsedCaseId))) ||
@@ -208,12 +242,24 @@ export default function RewardsPage() {
       info = infoObject;
     }
 
+    if (!parsedCaseId && !parsedSuspectId) {
+      message.error("Please provide at least a Case ID or a Suspect ID.");
+      return;
+    }
+
+    if (!trimmedDescription && !info) {
+      message.error(
+        "Please provide a description or add at least one additional detail.",
+      );
+      return;
+    }
+
     setSubmittingReport(true);
     try {
       await createRewardReport({
         case_id: parsedCaseId,
         suspect_id: parsedSuspectId,
-        description: values.description?.trim() || undefined,
+        description: trimmedDescription || undefined,
         info,
       });
       message.success("Reward report submitted.");
@@ -260,6 +306,11 @@ export default function RewardsPage() {
             <Text type="secondary" style={{ fontSize: 12 }}>
               Informant: {record.informant_id}
             </Text>
+            {record.issued_reward?.reward_code ? (
+              <Text style={{ fontSize: 12 }}>
+                Code: <Text code>{record.issued_reward.reward_code}</Text>
+              </Text>
+            ) : null}
           </Space>
         ),
       },
@@ -281,6 +332,11 @@ export default function RewardsPage() {
           <Space direction="vertical" size={0}>
             <Text type="secondary">Case: {record.case_id ?? "-"}</Text>
             <Text type="secondary">Suspect: {record.suspect_id ?? "-"}</Text>
+            {record.issued_reward ? (
+              <Text type="secondary">
+                Reward: {formatRewardAmount(record.issued_reward.amount)}
+              </Text>
+            ) : null}
           </Space>
         ),
       },
@@ -296,48 +352,111 @@ export default function RewardsPage() {
         title: "Actions",
         key: "actions",
         width: 280,
-        render: (_value, record) => (
-          <Space wrap>
-            <Button
-              size={screens.md ? "middle" : "small"}
-              onClick={() => openDetails(record.id)}
-            >
-              Details
-            </Button>
+        render: (_value, record) => {
+          const isOwnReport = record.informant_id === user?.id;
+          const showOfficerApprove =
+            !isOwnReport &&
+            canUseOfficerReviewUi &&
+            record.can_review_as_officer === true;
+          const showInvestigatorActions =
+            !isOwnReport &&
+            canUseInvestigatorReviewUi &&
+            record.can_review_as_investigator === true;
 
-            {record.status === "pending_officer_review" && (
+          return (
+            <Space wrap>
               <Button
                 size={screens.md ? "middle" : "small"}
-                type="primary"
-                onClick={() => openReviewModal(record, "approve")}
+                onClick={() => openDetails(record.id)}
               >
-                Officer Approve
+                Details
               </Button>
-            )}
-
-            {record.status === "pending_investigator_review" && (
-              <>
+              {showOfficerApprove && (
                 <Button
                   size={screens.md ? "middle" : "small"}
                   type="primary"
                   onClick={() => openReviewModal(record, "approve")}
                 >
-                  Investigator Approve
+                  Officer Approve
                 </Button>
-                <Button
-                  size={screens.md ? "middle" : "small"}
-                  danger
-                  onClick={() => openReviewModal(record, "reject")}
-                >
-                  Reject
-                </Button>
-              </>
-            )}
+              )}
+
+              {showInvestigatorActions && (
+                <>
+                  <Button
+                    size={screens.md ? "middle" : "small"}
+                    type="primary"
+                    onClick={() => openReviewModal(record, "approve")}
+                  >
+                    Investigator Approve
+                  </Button>
+                  <Button
+                    size={screens.md ? "middle" : "small"}
+                    danger
+                    onClick={() => openReviewModal(record, "reject")}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
+            </Space>
+          );
+        },
+      },
+    ],
+    [canUseInvestigatorReviewUi, canUseOfficerReviewUi, screens.md, user?.id],
+  );
+
+  const issuedRewardColumns: ColumnsType<IssuedRewardRecord> = useMemo(
+    () => [
+      {
+        title: "Code",
+        dataIndex: "reward_code",
+        key: "reward_code",
+        render: (value: string) => <Text code>{value}</Text>,
+      },
+      {
+        title: "Amount",
+        dataIndex: "amount",
+        key: "amount",
+        render: (value: number) => formatRewardAmount(value),
+      },
+      {
+        title: "Report",
+        dataIndex: "report_id",
+        key: "report_id",
+        render: (value: number) => `#${value}`,
+      },
+      {
+        title: "Case / Suspect",
+        key: "case_suspect",
+        responsive: ["md"],
+        render: (_value, record) => (
+          <Space direction="vertical" size={0}>
+            <Text type="secondary">Case: {record.case_id ?? "-"}</Text>
+            <Text type="secondary">Suspect: {record.suspect_id ?? "-"}</Text>
           </Space>
         ),
       },
+      {
+        title: "Status",
+        dataIndex: "is_active",
+        key: "is_active",
+        render: (value: boolean) => (
+          <Tag color={value ? "success" : "default"}>
+            {value ? "active" : "inactive"}
+          </Tag>
+        ),
+      },
+      {
+        title: "Issued",
+        dataIndex: "created_at",
+        key: "created_at",
+        responsive: ["lg"],
+        render: (value: string) => dayjs(value).format("YYYY-MM-DD HH:mm"),
+      },
     ],
-    [screens.md],
+    [],
   );
 
   return (
@@ -362,6 +481,29 @@ export default function RewardsPage() {
             </Text>
           )}
         </Space>
+
+        <Card
+          type="inner"
+          title="Issued Rewards"
+          extra={<Button onClick={() => void loadReports()}>Refresh</Button>}
+        >
+          {!loading && issuedRewards.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="No reward codes have been issued to you yet."
+            />
+          ) : (
+            <Table
+              rowKey="id"
+              columns={issuedRewardColumns}
+              loading={loading}
+              dataSource={issuedRewards}
+              size={screens.md ? "middle" : "small"}
+              scroll={{ x: 900 }}
+              pagination={false}
+            />
+          )}
+        </Card>
 
         <Card
           type="inner"
@@ -599,6 +741,22 @@ export default function RewardsPage() {
               <br />
               {detailRecord.investigator_review_note || "-"}
             </Paragraph>
+            {detailRecord.issued_reward ? (
+              <Card size="small">
+                <Space direction="vertical" size={2}>
+                  <Text strong>Issued Reward</Text>
+                  <Text>
+                    Code: <Text code>{detailRecord.issued_reward.reward_code}</Text>
+                  </Text>
+                  <Text>
+                    Amount: {formatRewardAmount(detailRecord.issued_reward.amount)}
+                  </Text>
+                  <Text type="secondary">
+                    Status: {detailRecord.issued_reward.is_active ? "Active" : "Inactive"}
+                  </Text>
+                </Space>
+              </Card>
+            ) : null}
             <div>
               <Text strong>Additional Details</Text>
               <div style={{ marginTop: 8 }}>
@@ -633,11 +791,24 @@ export default function RewardsPage() {
           setReviewOpen(false);
           setReviewRecord(null);
           setReviewNote("");
+          setManualRewardAmount(null);
         }}
         onOk={submitReview}
         okText={reviewAction === "approve" ? "Submit Approval" : "Submit Rejection"}
         okButtonProps={{ loading: reviewLoading, danger: reviewAction === "reject" }}
       >
+        {requiresManualRewardAmount && (
+          <>
+            <Text type="secondary">Reward amount for this case-only report:</Text>
+            <InputNumber
+              min={1}
+              value={manualRewardAmount}
+              onChange={(value) => setManualRewardAmount(value ?? null)}
+              placeholder="Enter reward amount"
+              style={{ width: "100%", marginTop: 10, marginBottom: 12 }}
+            />
+          </>
+        )}
         <Text type="secondary">Optional review note:</Text>
         <Input.TextArea
           rows={4}

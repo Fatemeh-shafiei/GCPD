@@ -1,14 +1,16 @@
 from django.db.models import Q
 from rest_framework import status
 from rest_framework import permissions
-from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
+from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema, extend_schema_view
+from apps.accounts.permissions import HasPerm
 
 from .models import Report, Reward
 from .serializers import (
+    RewardOwnedSerializer,
     RewardReportCreateSerializer,
     RewardReportListSerializer,
     RewardReportReviewSerializer,
@@ -90,16 +92,16 @@ class RewardReportCreateView(ListCreateAPIView):
             filters |= Q(
                 status=Report.Status.PENDING_OFFICER_REVIEW,
                 case__police_officer=user,
-            )
+            ) & ~Q(informant=user)
 
         if _has_perm(user, "rewards.review_reward_report_investigator"):
             filters |= Q(
                 status=Report.Status.PENDING_INVESTIGATOR_REVIEW,
                 case__detective=user,
-            )
+            ) & ~Q(informant=user)
 
         return Report.objects.filter(filters).select_related(
-            "informant", "suspect", "case"
+            "informant", "suspect", "case", "reward"
         ).distinct().order_by("-created_at")
 
 
@@ -121,7 +123,7 @@ class RewardReportDetailView(RetrieveAPIView):
     """
     serializer_class = RewardReportListSerializer
     permission_classes = [permissions.IsAuthenticated]
-    queryset = Report.objects.select_related("informant", "suspect", "case").all()
+    queryset = Report.objects.select_related("informant", "suspect", "case", "reward").all()
 
     def get_object(self):
         obj = super().get_object()
@@ -154,7 +156,7 @@ class RewardReportReviewView(APIView):
       only case.detective can approve/reject.
       approve -> creates Reward code record using suspect.reward_amount.
     """
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, HasPerm("rewards.review_reward_report")]
     serializer_class = RewardReportReviewSerializer
 
     @extend_schema(
@@ -175,6 +177,7 @@ class RewardReportReviewView(APIView):
         serializer.is_valid(raise_exception=True)
         action = serializer.validated_data["action"]
         note = serializer.validated_data.get("note", "")
+        manual_reward_amount = serializer.validated_data.get("reward_amount")
         user = request.user
 
         if report.status == Report.Status.PENDING_OFFICER_REVIEW:
@@ -182,6 +185,8 @@ class RewardReportReviewView(APIView):
                 return Response({"detail": "Officer review permission required."}, status=status.HTTP_403_FORBIDDEN)
             if not report.case or report.case.police_officer_id != user.id:
                 return Response({"detail": "Only case police officer can review this report."}, status=status.HTTP_403_FORBIDDEN)
+            if report.informant_id == user.id:
+                return Response({"detail": "You cannot review your own reward report."}, status=status.HTTP_403_FORBIDDEN)
             if action != "approve":
                 return Response({"detail": "Officer stage only supports approve."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -198,6 +203,8 @@ class RewardReportReviewView(APIView):
                 return Response({"detail": "Investigator review permission required."}, status=status.HTTP_403_FORBIDDEN)
             if not report.case or report.case.detective_id != user.id:
                 return Response({"detail": "Only case detective can review this report."}, status=status.HTTP_403_FORBIDDEN)
+            if report.informant_id == user.id:
+                return Response({"detail": "You cannot review your own reward report."}, status=status.HTTP_403_FORBIDDEN)
 
             report.investigator_review_note = note
             if action == "reject":
@@ -208,12 +215,17 @@ class RewardReportReviewView(APIView):
                     status=status.HTTP_200_OK,
                 )
 
-            if not report.suspect:
-                return Response(
-                    {"detail": "Report must be linked to a suspect to calculate reward amount."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            reward_amount = report.suspect.reward_amount
+            if report.suspect:
+                reward_amount = report.suspect.reward_amount
+            else:
+                if manual_reward_amount is None:
+                    return Response(
+                        {
+                            "detail": "Detective must provide reward_amount when approving a case-only reward report."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                reward_amount = manual_reward_amount
 
             report.transition_to(Report.Status.APPROVED)
             report.save(update_fields=["investigator_review_note", "updated_at"])
@@ -228,6 +240,24 @@ class RewardReportReviewView(APIView):
             )
 
         return Response({"detail": "Report is already in a final/non-reviewable status."}, status=status.HTTP_400_BAD_REQUEST)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["rewards"],
+        summary="List my issued rewards",
+        description="Return payment codes and reward amounts issued to the authenticated informant.",
+    ),
+)
+class MyRewardListView(ListAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = RewardOwnedSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        return Reward.objects.filter(report__informant=user).select_related(
+            "report", "report__case", "report__suspect"
+        ).order_by("-created_at")
 
 
 class RewardValidationCreateView(APIView):
