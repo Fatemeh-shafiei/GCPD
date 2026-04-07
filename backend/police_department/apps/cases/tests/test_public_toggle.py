@@ -115,7 +115,7 @@ class PublicTogglePermissionTest(TestCase):
         )
         
         # Public case
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.public_case = complaint.case
         self.public_case.is_public = True
         self.public_case.save()
         
@@ -128,7 +128,7 @@ class PublicTogglePermissionTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.private_case = ComplaintCase.create_from_complaint(complaint=complaint2)
+        self.private_case = complaint2.case
         self.private_case.is_public = False
         self.private_case.save()
 
@@ -268,7 +268,7 @@ class PublicToggleBehaviorTest(TestCase):
         )
         
         # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case = complaint.case
         self.case.is_public = True
         self.case.save()
 

@@ -371,9 +371,11 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
     - Status updates (`status` field) for case-level suspect operations:
       * `investigation_by_detective` -> `suspect_assigned`:
         only the detective assigned to the case.
-      * `suspect_assigned` -> `interrogation_started`:
-        only the sergeant assigned to the case.
-      * `suspect_assigned` -> `investigation_by_detective`:
+      * `suspect_assigned` -> `review`:
+        only the sergeant assigned to the case (approve for review).
+      * `review` -> `arrest_and_interrogation`:
+        only the sergeant assigned to the case (approve for arrest).
+      * `suspect_assigned` or `review` -> `investigation_by_detective`:
         only the sergeant assigned to the case (reject).
 
     - Public status toggle (`is_public` field):
@@ -459,20 +461,20 @@ class CaseUpdateView(CaseResolutionMixin, generics.UpdateAPIView):
                     "Only the assigned detective can submit suspects to the sergeant."
                 )
 
-        # Sergeant approving suspects (start interrogation)
+        # Sergeant approving suspects for review
         elif (
             current_status == BaseCase.Status.SUSPECT_ASSIGNED
-            and new_status == BaseCase.Status.INTERROGATION_STARTED
+            and new_status == BaseCase.Status.ARREST_AND_INTERROGATION
         ):
             is_sergeant = IsSergeant().has_permission(self.request, self)
             if not (is_sergeant and case.sergeant_id == user.id):
                 raise PermissionDenied(
-                    "Only the assigned sergeant can start interrogation."
+                    "Only the assigned sergeant can approve suspects for review."
                 )
 
         # Sergeant rejecting the case (back to detective investigation)
         elif (
-            current_status == BaseCase.Status.SUSPECT_ASSIGNED
+            current_status in [BaseCase.Status.SUSPECT_ASSIGNED]
             and new_status == BaseCase.Status.INVESTIGATION_BY_DETECTIVE
         ):
             is_sergeant = IsSergeant().has_permission(self.request, self)

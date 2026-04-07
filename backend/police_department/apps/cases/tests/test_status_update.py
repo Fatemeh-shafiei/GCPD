@@ -56,25 +56,28 @@ class DetectiveStatusUpdateTest(TestCase):
         
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
+            username='submitter_status',
             email='submitter@test.com',
             password='test123',
             phone='09444444444',
             national_id='4444444444',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status (not CASE_CREATED to avoid signal)
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
+
+        # Transition to CASE_CREATED to trigger case creation
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
         
-        # Create case in INVESTIGATION_BY_DETECTIVE status
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        # Get the case created by signal
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.sergeant = self.sergeant
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
@@ -151,67 +154,70 @@ class DetectiveStatusUpdateTest(TestCase):
 
 class SergeantStatusUpdateTest(TestCase):
     """Test status updates performed by sergeant"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
+            username='detective_sergeant_test',
             email='detective@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=detective_role
         )
-        
+
         # Sergeant
         self.sergeant = User.objects.create_user(
-            username='sergeant',
+            username='sergeant_test',
             email='sergeant@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=sergeant_role
         )
-        
+
         # Other sergeant (unrelated)
         self.other_sergeant = User.objects.create_user(
-            username='other_sergeant',
+            username='other_sergeant_test',
             email='other@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=sergeant_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_sergeant_test',
+            email='submitter_sergeant@test.com',
             password='test123',
-            phone='09444444444',
-            national_id='4444444444',
+            phone='09444444445',
+            national_id='4444444445',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status (not CASE_CREATED to avoid signal)
         complaint = Complaint.objects.create(
             submitter=submitter,
-            text='Test complaint',
+            text='Test complaint for sergeant',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
+
+        # Transition to CASE_CREATED to trigger case creation
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
         
-        # Create case in SUSPECT_ASSIGNED status
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        # Get the case created by signal
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.sergeant = self.sergeant
         self.case.status = ComplaintCase.Status.SUSPECT_ASSIGNED
@@ -234,141 +240,141 @@ class SergeantStatusUpdateTest(TestCase):
             status=Suspect.Status.UNDER_SERGEANT_REVIEW
         )
 
-    def test_sergeant_can_start_interrogation(self):
-        """Test sergeant can start interrogation"""
+    def test_sergeant_can_approve_for_review(self):
+        """Test sergeant can approve suspects for review"""
         self.client.force_authenticate(user=self.sergeant)
-        
+
         data = {
-            'status': ComplaintCase.Status.INTERROGATION_STARTED
+            'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
-        
+
         response = self.client.patch(
             f'/api/cases/{self.case.id}/update/',
             data,
             format='json'
         )
-        
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        
+
         self.case.refresh_from_db()
-        self.assertEqual(self.case.status, ComplaintCase.Status.INTERROGATION_STARTED)
+        self.assertEqual(self.case.status, ComplaintCase.Status.ARREST_AND_INTERROGATION)
 
     def test_sergeant_can_reject_case_back_to_detective(self):
         """Test sergeant can reject case back to detective"""
         self.client.force_authenticate(user=self.sergeant)
-        
+
         data = {
             'status': ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE,
             'rejection_reason': 'Insufficient evidence to proceed'
         }
-        
+
         response = self.client.patch(
             f'/api/cases/{self.case.id}/update/',
             data,
             format='json'
         )
-        
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        
+
         self.case.refresh_from_db()
         self.assertEqual(self.case.status, ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE)
 
-    def test_other_sergeant_cannot_start_interrogation(self):
-        """Test other sergeant cannot start interrogation"""
+    def test_other_sergeant_cannot_approve_for_review(self):
+        """Test other sergeant cannot approve for review"""
         self.client.force_authenticate(user=self.other_sergeant)
-        
+
         data = {
-            'status': ComplaintCase.Status.INTERROGATION_STARTED
+            'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
-        
+
         response = self.client.patch(
             f'/api/cases/{self.case.id}/update/',
             data,
             format='json'
         )
-        
+
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_detective_cannot_start_interrogation(self):
-        """Test detective cannot start interrogation (sergeant's job)"""
+    def test_detective_cannot_approve_for_review(self):
+        """Test detective cannot approve for review (sergeant's job)"""
         self.client.force_authenticate(user=self.detective)
-        
+
         data = {
-            'status': ComplaintCase.Status.INTERROGATION_STARTED
+            'status': ComplaintCase.Status.ARREST_AND_INTERROGATION
         }
-        
+
         response = self.client.patch(
             f'/api/cases/{self.case.id}/update/',
             data,
             format='json'
         )
-        
+
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class UnauthorizedStatusUpdateTest(TestCase):
     """Test unauthorized status update attempts"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Regular user
         self.regular_user = User.objects.create_user(
-            username='regular_user',
+            username='regular_user_unauth',
             email='regular@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=citizen_role
         )
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
+            username='detective_unauth',
             email='detective@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=detective_role
         )
-        
+
         # Sergeant
         self.sergeant = User.objects.create_user(
-            username='sergeant',
+            username='sergeant_unauth',
             email='sergeant@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=sergeant_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_unauth',
+            email='submitter_unauth@test.com',
             password='test123',
-            phone='09444444444',
-            national_id='4444444444',
+            phone='09444444446',
+            national_id='4444444446',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
-            text='Test complaint',
+            text='Test complaint unauth',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.sergeant = self.sergeant
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE
@@ -410,57 +416,57 @@ class UnauthorizedStatusUpdateTest(TestCase):
 
 class SuspectStatusUpdateTest(TestCase):
     """Test suspect status updates along with case status"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         # Get roles
         detective_role = Role.objects.get(name='Detective')
         sergeant_role = Role.objects.get(name='Sergeant')
         citizen_role = Role.objects.get(name='Citizen')
-        
+
         # Detective
         self.detective = User.objects.create_user(
-            username='detective',
+            username='detective_suspect',
             email='detective@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=detective_role
         )
-        
+
         # Sergeant
         self.sergeant = User.objects.create_user(
-            username='sergeant',
+            username='sergeant_suspect',
             email='sergeant@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=sergeant_role
         )
-        
+
         # Create submitter
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_suspect',
+            email='submitter_suspect@test.com',
             password='test123',
-            phone='09333333333',
-            national_id='3333333333',
+            phone='09333333334',
+            national_id='3333333334',
             main_role=citizen_role
         )
-        
-        # Create complaint
+
+        # Create complaint with UNDER_OFFICER_REVIEW status
         complaint = Complaint.objects.create(
             submitter=submitter,
-            text='Test complaint',
+            text='Test complaint suspect',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        # Create case
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.sergeant = self.sergeant
         self.case.status = ComplaintCase.Status.INVESTIGATION_BY_DETECTIVE

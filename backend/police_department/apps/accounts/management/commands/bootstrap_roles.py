@@ -124,6 +124,8 @@ RBAC = {
             "cases.view_all_case_details",
             "cases.assign_detective",
             "cases.assign_sergeant",
+            "payments.create_payment",
+            "payments.manage_payment",
         ],
     },
     "Captain": {
@@ -139,6 +141,9 @@ RBAC = {
             "cases.approve_crime_scene",
             "cases.view_suspects",
             "cases.view_suspect_history",
+            "evidence.review_evidence",
+            "payments.create_payment",
+            "payments.manage_payment",
         ],
     },
     "Coroner": {

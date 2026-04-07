@@ -48,22 +48,8 @@ class ComplaintCaseTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
     
-    def test_create_complaint_case(self):
-        case = ComplaintCase.objects.create(
-            complaint=self.complaint,
-            title="Test Case",
-            description="Test Description",
-            location="Tehran",
-            occurred_at=timezone.now()
-        )
-        
-        self.assertIsNotNone(case.id)
-        self.assertEqual(case.complaint, self.complaint)
-        self.assertEqual(case.title, "Test Case")
-        self.assertEqual(case.case_type, ComplaintCase.CaseType.COMPLAINT)
-    
     def test_create_from_complaint_method(self):
-        case = ComplaintCase.create_from_complaint(self.complaint)
+        case = self.complaint.case
         
         self.assertIsNotNone(case.id)
         self.assertEqual(case.complaint, self.complaint)
@@ -149,13 +135,7 @@ class ComplainantsTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.objects.create(
-            complaint=self.complaint,
-            title="Test Case",
-            description="Test Description",
-            location="Tehran",
-            occurred_at=timezone.now()
-        )
+        self.case = self.complaint.case
     
     def test_add_complainant(self):
         self.case.complainants.add(self.user1)
@@ -220,14 +200,8 @@ class SuspectModelTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.objects.create(
-            complaint=self.complaint,
-            title="Test Case",
-            description="Test Description",
-            location="Tehran",
-            occurred_at=timezone.now()
-        )
-    
+        self.case = self.complaint.case
+
     def test_create_suspect(self):
         suspect = Suspect.objects.create(
             case=self.case,
@@ -435,13 +409,9 @@ class ComplainantRequestModelTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.public_case = ComplaintCase.create_from_complaint(
-            complaint=self.complaint1,
-        )
+        self.public_case = self.complaint1.case
         
-        self.private_case = ComplaintCase.create_from_complaint(
-            complaint=self.complaint2,
-        )
+        self.private_case = self.complaint2.case
         self.private_case.is_public = False
     
     def test_create_request_success(self):
@@ -548,6 +518,3 @@ class ComplainantRequestModelTest(TestCase):
         with self.assertRaises(ValidationError) as context:
             request.reject("No reason")
         self.assertIn("Only pending requests", str(context.exception))
-
-
-    

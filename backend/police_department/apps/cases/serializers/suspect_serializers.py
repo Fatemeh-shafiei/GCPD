@@ -11,12 +11,11 @@ class SuspectListSerializer(serializers.ModelSerializer):
     """
     user = UserPublicSerializer(read_only=True)
     case_title = serializers.CharField(source='case.title', read_only=True)
-    case_number = serializers.CharField(source='case.id', read_only=True)
-    
+
     class Meta:
         model = Suspect
         fields = [
-            'id', 'user', 'case_id', 'case_number', 'case_title',
+            'id', 'user', 'case_id', 'case_title',
             'status', 'crime_level', 'wanted_score', 'created_at'
         ]
         read_only_fields = fields

@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiExample
 
-from .models import Payment, PaymentVerification, PaymentType, PaymentGateway, PaymentStatus
+from .models import Payment, PaymentVerification, PaymentType, PaymentStatus
 from .serializers import (
     PaymentCreateSerializer,
     PaymentSerializer,
@@ -45,11 +45,11 @@ from apps.accounts.permissions import HasPerm
             "Bail Payment Request",
             request_only=True,
             value={
+                "user": 1,
                 "suspect": 1,
                 "payment_type": "bail",
                 "amount": 50000000,
                 "description": "Bail for suspect in case #1",
-                "gateway": "zarinpal",
             }
         ),
         OpenApiExample(
@@ -58,6 +58,7 @@ from apps.accounts.permissions import HasPerm
             value={
                 "id": 1,
                 "payment_id": "550e8400-e29b-41d4-a716-446655440000",
+                "user": 1,
                 "suspect": 1,
                 "suspect_details": {
                     "id": 1,
@@ -67,7 +68,6 @@ from apps.accounts.permissions import HasPerm
                 "payment_type": "bail",
                 "payment_type_display": "Bail (وثیقه)",
                 "amount": 50000000,
-                "gateway": "zarinpal",
                 "gateway_display": "Zarinpal",
                 "authority": "Z123456789",
                 "status": "pending",
@@ -80,11 +80,11 @@ from apps.accounts.permissions import HasPerm
             "Fine Payment Request",
             request_only=True,
             value={
+                "user":1,
                 "suspect": 1,
                 "payment_type": "fine",
                 "amount": 10000000,
                 "description": "Fine for convicted suspect in case #1",
-                "gateway": "zarinpal",
             }
         ),
         OpenApiExample(
@@ -110,13 +110,9 @@ class PaymentCreateView(generics.CreateAPIView):
     def perform_create(self, serializer):
         payment = serializer.save()
         
-        # Generate authority code based on gateway
-        if payment.gateway:
-            # In production, this would call the gateway API
-            # For now, generate a mock authority code
-            import uuid
-            payment.authority = f"{payment.gateway.upper()[:3]}{uuid.uuid4().hex[:10].upper()}"
-            payment.save(update_fields=['authority'])
+        import uuid
+        payment.authority = f"{"Zarinpal"}{uuid.uuid4().hex[:10].upper()}"
+        payment.save(update_fields=['authority'])
 
 
 @extend_schema(
@@ -314,7 +310,7 @@ class PaymentCallbackView(APIView):
         # Redirect to frontend callback page with status
         frontend_url = request.query_params.get(
             'callback_url',
-            'http://localhost:3000/payment/result'
+            '/payment/result'
         )
         
         if response.status_code == 200:

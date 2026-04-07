@@ -7,26 +7,40 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from rest_framework.test import APITestCase
+from django.core.management import call_command
+from rest_framework.test import APIClient
 
 from apps.evidence.models import Biological, EvidenceType
 from apps.cases.models import CrimeSceneCase
+from apps.accounts.models import Role
 
 User = get_user_model()
 
 
 class BiologicalFileTests(APITestCase):
     def setUp(self):
+        self.client = APIClient()
+        call_command('bootstrap_roles')
+        captain_role = Role.objects.get(name='Captain')
+        police_officer_role = Role.objects.get(name='Police Officer')
+
         self.user = User.objects.create_user(
             username="testuser",
             email="testuser@example.com",
             password="testpass123",
             phone="09123456789",
             national_id="1234567890",
+            main_role= captain_role,
         )
 
-        # ✅ grant permission required by EvidenceListByCaseView
-        perm = Permission.objects.get_by_natural_key("review_evidence", "evidence", "evidence")
-        self.user.user_permissions.add(perm)
+        self.police_officer = User.objects.create_user(
+            username='police_officer',
+            email='officer@test.com',
+            password='test123',
+            phone='09222222222',
+            national_id='2222222222',
+            main_role=police_officer_role
+        )
 
         self.client.force_authenticate(self.user)
 
@@ -34,8 +48,8 @@ class BiologicalFileTests(APITestCase):
             title="Test case",
             location="Aachen",
             occurred_at=timezone.now(),
-            captain=self.user,  # ✅ ensures case is visible
-            reporting_officer=self.user,
+            captain=self.user,
+            reporting_officer=self.police_officer,
         )
 
     def _make_test_png(self):

@@ -97,26 +97,30 @@ class CaseDetailAccessLevelTest(TestCase):
             main_role=police_officer_role
         )
         
-        # Create submitter
+        # Create public case
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_public',
+            email='submitter_public@test.com',
             password='test123',
             phone='09888888888',
             national_id='8888888888',
             main_role=citizen_role
         )
-        
-        # Create public case
+
+        # Create complaint with UNDER_OFFICER_REVIEW status (not CASE_CREATED to avoid signal)
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint for access level testing',
             location='Tehran, Iran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
+
+        # Transition to CASE_CREATED to trigger case creation
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
         
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        # Get the case created by signal
+        self.public_case = ComplaintCase.objects.get(complaint=complaint)
         self.public_case.is_public = True
         self.public_case.title = 'Public Test Case'
         self.public_case.description = 'This is a public case for testing'
@@ -125,17 +129,27 @@ class CaseDetailAccessLevelTest(TestCase):
         self.public_case.captain = self.captain
         self.public_case.save()
         self.public_case.complainants.add(self.complainant)
-        
+
         # Create private case
+        submitter2 = User.objects.create_user(
+            username='submitter_private',
+            email='submitter_private@test.com',
+            password='test123',
+            phone='09999999999',
+            national_id='9999999999',
+            main_role=citizen_role
+        )
+
         complaint2 = Complaint.objects.create(
-            submitter=submitter,
+            submitter=submitter2,
             text='Private complaint',
             location='Tehran, Iran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.private_case = ComplaintCase.create_from_complaint(complaint=complaint2)
+
+        complaint2.transition_to(Complaint.Status.CASE_CREATED)
+        self.private_case = ComplaintCase.objects.get(complaint=complaint2)
         self.private_case.is_public = False
         self.private_case.title = 'Private Test Case'
         self.private_case.description = 'This is a private case for testing'
@@ -223,23 +237,24 @@ class CaseDetailUserInfoTest(TestCase):
         )
         
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_case_detail',
+            email='submitter_case_detail@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.sergeant = self.sergeant
         self.case.save()
@@ -265,50 +280,51 @@ class CaseDetailUserInfoTest(TestCase):
 
 class CaseDetailSensitiveInfoTest(TestCase):
     """Test that sensitive information is not exposed"""
-    
+
     def setUp(self):
         self.client = APIClient()
         call_command('bootstrap_roles')
-        
+
         citizen_role = Role.objects.get(name='Citizen')
         detective_role = Role.objects.get(name='Detective')
-        
+
         self.complainant = User.objects.create_user(
-            username='complainant',
-            email='complainant@test.com',
+            username='complainant_sensitive',
+            email='complainant_sensitive@test.com',
             password='test123',
             phone='09111111111',
             national_id='1111111111',
             main_role=citizen_role
         )
-        
+
         self.detective = User.objects.create_user(
-            username='detective',
-            email='detective@test.com',
+            username='detective_sensitive',
+            email='detective_sensitive@test.com',
             password='test123',
             phone='09222222222',
             national_id='2222222222',
             main_role=detective_role
         )
-        
+
         submitter = User.objects.create_user(
-            username='submitter',
-            email='submitter@test.com',
+            username='submitter_sensitive',
+            email='submitter_sensitive@test.com',
             password='test123',
             phone='09333333333',
             national_id='3333333333',
             main_role=citizen_role
         )
-        
+
         complaint = Complaint.objects.create(
             submitter=submitter,
             text='Test complaint',
             location='Tehran',
             occurred_at=timezone.now(),
-            status=Complaint.Status.CASE_CREATED
+            status=Complaint.Status.UNDER_OFFICER_REVIEW
         )
-        
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+
+        complaint.transition_to(Complaint.Status.CASE_CREATED)
+        self.case = ComplaintCase.objects.get(complaint=complaint)
         self.case.detective = self.detective
         self.case.is_public = True
         self.case.save()

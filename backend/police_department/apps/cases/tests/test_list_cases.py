@@ -35,7 +35,7 @@ class PublicCaseListViewTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.public_case = complaint.case
         self.public_case.is_public = True
         self.public_case.save()
         
@@ -47,7 +47,7 @@ class PublicCaseListViewTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.private_case = ComplaintCase.create_from_complaint(complaint=complaint2)
+        self.private_case = complaint2.case
         self.private_case.is_public = False
         self.private_case.save()
 
@@ -144,7 +144,7 @@ class MyCaseListViewTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case = complaint.case
         self.case.detective = self.detective
         self.case.save()
 
@@ -189,7 +189,7 @@ class MyComplainantCaseListViewTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.case = complaint.case
 
     def test_complainant_sees_own_cases(self):
         """Test complainant can see cases they are involved in"""
@@ -250,7 +250,7 @@ class UnauthorizedCaseAccessTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.private_case = ComplaintCase.create_from_complaint(complaint=complaint)
+        self.private_case = complaint.case
         self.private_case.is_public = False
         self.private_case.detective = self.detective
         self.private_case.save()
@@ -264,7 +264,7 @@ class UnauthorizedCaseAccessTest(TestCase):
             status=Complaint.Status.CASE_CREATED
         )
         
-        self.public_case = ComplaintCase.create_from_complaint(complaint=complaint2)
+        self.public_case = complaint2.case
         self.public_case.is_public = True
         self.public_case.save()
 

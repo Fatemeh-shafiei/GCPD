@@ -14,7 +14,7 @@ urlpatterns = [
     path("<int:pk>/update/", CaseUpdateView.as_view(), name="case-update"),
 
     path("suspects/intense-wanted/", IntenseWantedSuspectListView.as_view(), name="suspect-intense-wanted-list"),
-    path("suspects/", SuspectListView.as_view(), name="suspect-list"),
+    path("suspects/", SuspectListView.as_view(), name="suspects"),
     path("<int:case_id>/suspects/", CaseSuspectListView.as_view(), name="case-suspect-list"),
     path("suspects/<int:pk>/", SuspectDetailView.as_view(), name="suspect-detail"),
     path("<int:case_id>/suspects/create/", CaseSuspectCreateView.as_view(), name="case-suspect-create"),

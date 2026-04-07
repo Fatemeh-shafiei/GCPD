@@ -4,18 +4,13 @@ from django.conf import settings
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 
+from apps.accounts.models import User
+
 
 class PaymentType(models.TextChoices):
     """Type of payment."""
     BAIL = "bail", "Bail"
     FINE = "fine", "Fine"
-
-
-class PaymentGateway(models.TextChoices):
-    """Supported payment gateways."""
-    ZARINPAL = "zarinpal", "Zarinpal"
-    IDPAY = "idpay", "IDPay"
-    BITPAY = "bitpay", "BitPay"
 
 
 class PaymentStatus(models.TextChoices):
@@ -50,10 +45,13 @@ class Payment(models.Model):
     suspect = models.ForeignKey(
         'cases.Suspect',
         on_delete=models.PROTECT,
-        null=True,
-        blank=True,
         related_name='payments',
         verbose_name="Suspect"
+    )
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE,
+        related_name='payments'
     )
 
     # Payment type and amount
@@ -71,15 +69,6 @@ class Payment(models.Model):
         blank=True,
         default="",
         verbose_name="Description"
-    )
-
-    # Gateway information
-    gateway = models.CharField(
-        max_length=20,
-        choices=PaymentGateway.choices,
-        null=True,
-        blank=True,
-        verbose_name="Payment Gateway"
     )
 
     authority = models.CharField(
@@ -106,7 +95,7 @@ class Payment(models.Model):
 
     # Callback URL for gateway redirect
     callback_url = models.URLField(
-        default="http://localhost:3000/payment/callback",
+        default="http://localhost:8000/payment/callback",
         verbose_name="Callback URL"
     )
 
@@ -127,10 +116,10 @@ class Payment(models.Model):
             models.Index(fields=['suspect', 'status']),
         ]
         permissions = [
-            ("create_payment", "Can create payment"),
-            ("manage_payment", "Can manage payments (verify/cancel)"),
-            ("access_payment_gateway", "Can access payment gateway"),
+            ("create_payment", "Create Payment"),
+            ("manage_payment", "Manage Payment"),
         ]
+
 
     def __str__(self):
         return f"Payment #{self.id} - {self.get_payment_type_display()} - {self.amount:,} Rials ({self.status})"
@@ -166,17 +155,7 @@ class Payment(models.Model):
         self.save(update_fields=['status', 'updated_at'])
     
     def get_payment_url(self):
-        """
-        Generate payment URL based on gateway.
-        In production, this would call gateway API to get actual payment URL.
-        """
-        if self.gateway == PaymentGateway.ZARINPAL:
-            return f"https://www.zarinpal.com/pg/StartPay/{self.authority}"
-        elif self.gateway == PaymentGateway.IDPAY:
-            return f"https://idpay.ir/p/ws/{self.authority}"
-        elif self.gateway == PaymentGateway.BITPAY:
-            return f"https://bitpay.ir/payment/{self.authority}"
-        return None
+        return f"https://www.zarinpal.com/pg/StartPay/{self.authority}"
     
     def save(self, *args, **kwargs):
         self.full_clean()

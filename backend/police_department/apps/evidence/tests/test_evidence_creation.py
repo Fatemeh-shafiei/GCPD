@@ -8,6 +8,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from rest_framework.test import APITestCase
+from django.core.management import call_command
+from rest_framework.test import APIClient
 from rest_framework import status
 
 from apps.evidence.models import (
@@ -20,6 +22,7 @@ from apps.evidence.models import (
     EvidenceType,
 )
 from apps.cases.models import CrimeSceneCase
+from apps.accounts.models import Role
 
 User = get_user_model()
 
@@ -28,7 +31,10 @@ class EvidenceCreationTests(APITestCase):
     """Test cases for evidence creation endpoint."""
 
     def setUp(self):
+        self.client = APIClient()
+        call_command('bootstrap_roles')
         # Create test user with submit permission
+        police_officer_role = Role.objects.get(name='Police Officer')
         unique_id = uuid.uuid4().hex[:6]
         self.user = User.objects.create_user(
             username=f"tu_{unique_id}",
@@ -36,15 +42,8 @@ class EvidenceCreationTests(APITestCase):
             password="testpass123",
             phone=f"0912345601",
             national_id=f"1234567890",
+            main_role = police_officer_role,
         )
-
-        # Grant submit_evidence permission
-        perm = Permission.objects.get_by_natural_key("submit_evidence", "evidence", "evidence")
-        self.user.user_permissions.add(perm)
-
-        # Grant review_evidence permission for listing
-        review_perm = Permission.objects.get_by_natural_key("review_evidence", "evidence", "evidence")
-        self.user.user_permissions.add(review_perm)
 
         self.client.force_authenticate(self.user)
 
@@ -69,7 +68,7 @@ class EvidenceCreationTests(APITestCase):
             phone=f"0912345602",
             national_id=f"9876543210",
         )
-
+    
     def test_create_biological_evidence(self):
         """Test creating biological evidence with required fields."""
         data = {
@@ -81,7 +80,6 @@ class EvidenceCreationTests(APITestCase):
         }
 
         response = self.client.post(self.url, data, format="json")
-
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["title"], data["title"])
         self.assertEqual(response.data["evidence_type"], "biological")
