@@ -25,6 +25,7 @@ import {
   type PermissionOption,
 } from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
+import { hasPermission } from "../../../lib/permissions";
 
 const { Title, Paragraph } = Typography;
 const { TextArea, Search } = Input;
@@ -43,6 +44,7 @@ export default function RoleFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { user } = useAuth();
+  const canManageRoles = hasPermission(user, "accounts.manage_role");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -53,13 +55,18 @@ export default function RoleFormPage() {
   const [permissionSearch, setPermissionSearch] = useState("");
 
   useEffect(() => {
-    if (!user?.is_staff) {
+    if (!canManageRoles) {
       navigate("/dashboard", { replace: true });
       return;
     }
-  }, [user, navigate]);
+  }, [canManageRoles, navigate]);
 
   useEffect(() => {
+    if (!canManageRoles) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     const load = async () => {
@@ -107,7 +114,7 @@ export default function RoleFormPage() {
     return () => {
       isMounted = false;
     };
-  }, [form, id, isEdit]);
+  }, [canManageRoles, form, id, isEdit]);
 
   const handleSubmit = async (values: FormValues) => {
     setSubmitting(true);

@@ -676,7 +676,7 @@ class Command(BaseCommand):
             ('intense_pursuit_user', 'intense123', 'Intense Pursuit Seed User'),
             ('judge_user', 'judge123', 'Judge'),
             ('coroner_user', 'coroner123', 'Coroner'),
-            # ('suspect_user', 'suspect123', 'Suspect'),
+            ('suspect_user', 'suspect123', 'Suspect'),
         ]
         for username, password, role in test_users:
             self.stdout.write(f"👤 {role:<18} | {username:<12} | {password}")

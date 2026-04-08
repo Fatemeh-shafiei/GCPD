@@ -28,6 +28,7 @@ import {
   OrderedListOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
+import { hasPermission } from "../../lib/permissions";
 
 const baseVisibility = () => true;
 
@@ -117,7 +118,7 @@ export const DASHBOARD_MODULES: DashboardModuleDefinition[] = [
     description:
       "System-wide role configuration for staff/admin users.",
     icon: <SettingOutlined />,
-    isVisible: (user: User) => Boolean(user.is_staff),
+    isVisible: (user: User) => hasPermission(user, "accounts.manage_role"),
     render: ({ user }) => <RoleManagementModule user={user} />,
   },
 ];

@@ -21,6 +21,7 @@ export interface User {
   first_name: string;
   last_name: string;
   main_role: UserRole;
+  permissions: string[];
   is_active: boolean;
   is_staff: boolean;
   created_at: string;
@@ -296,6 +297,13 @@ export async function getComplaint(id: number): Promise<Complaint> {
 
 export async function getUserComplaints(): Promise<Complaint[]> {
   const response = await authorizedFetch(`${API_BASE_URL}/complaints/`, {
+    headers: getAuthHeaders(),
+  });
+  return handleResponse<Complaint[]>(response);
+}
+
+export async function getAllComplaints(): Promise<Complaint[]> {
+  const response = await authorizedFetch(`${API_BASE_URL}/complaints/all/`, {
     headers: getAuthHeaders(),
   });
   return handleResponse<Complaint[]>(response);
