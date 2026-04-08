@@ -139,6 +139,30 @@ describe("RewardsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders backend validation errors inside the submit card", async () => {
+    const user = userEvent.setup();
+    mockCreateRewardReport.mockRejectedValueOnce(
+      new Error("suspect_id: No suspect found for the provided suspect ID."),
+    );
+
+    render(<RewardsPage />);
+
+    await screen.findByText("Submit Reward Report");
+    await user.type(screen.getByLabelText("Suspect ID (optional)"), "999999");
+    await user.type(
+      screen.getByLabelText("Description (optional)"),
+      "Observed movement near the port.",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit Report" }));
+
+    expect(
+      await screen.findByText("Unable to submit reward report"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("suspect_id: No suspect found for the provided suspect ID."),
+    ).toBeInTheDocument();
+  });
+
   it("shows reward info in readable detail cards instead of raw JSON", async () => {
     const user = userEvent.setup();
     render(<RewardsPage />);

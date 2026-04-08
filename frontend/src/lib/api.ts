@@ -85,12 +85,36 @@ export interface ReviewAction {
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.detail ||
-        errorData.message ||
-        JSON.stringify(errorData) ||
-        `HTTP ${response.status}`,
-    );
+    const formatError = (value: any): string | null => {
+      if (value == null) return null;
+      if (typeof value === "string") return value;
+      if (Array.isArray(value)) {
+        return value
+          .map((item) => formatError(item))
+          .filter(Boolean)
+          .join(", ");
+      }
+      if (typeof value === "object") {
+        if (typeof value.detail === "string") return value.detail;
+        if (typeof value.message === "string") return value.message;
+        if (value.non_field_errors) return formatError(value.non_field_errors);
+
+        const parts = Object.entries(value)
+          .map(([key, nested]) => {
+            const formatted = formatError(nested);
+            if (!formatted) return null;
+            return `${key}: ${formatted}`;
+          })
+          .filter(Boolean);
+
+        if (parts.length > 0) {
+          return parts.join(" | ");
+        }
+      }
+      return null;
+    };
+
+    throw new Error(formatError(errorData) || `HTTP ${response.status}`);
   }
   return response.json();
 }

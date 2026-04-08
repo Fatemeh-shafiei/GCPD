@@ -6,6 +6,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
+from apps.cases.models import Suspect
+
 
 class Report(models.Model):
     class Status(models.TextChoices):
@@ -79,11 +81,21 @@ class Report(models.Model):
         if not self.suspect_id and not self.case_id:
             raise ValidationError("At least one of suspect or case must be set.")
 
-        if self.suspect_id and self.case_id and self.suspect.case_id != self.case_id:
+        suspect = None
+        if self.suspect_id:
+            suspect = Suspect.objects.select_related("case").filter(
+                pk=self.suspect_id
+            ).first()
+            if not suspect:
+                raise ValidationError(
+                    {"suspect": "No suspect found for the provided suspect ID."}
+                )
+
+        if suspect and self.case_id and suspect.case_id != self.case_id:
             raise ValidationError({"case": "Case must match the selected suspect's case."})
 
-        if self.suspect_id and not self.case_id:
-            self.case = self.suspect.case
+        if suspect and not self.case_id:
+            self.case = suspect.case
 
         if not self.description.strip() and not self.info:
             raise ValidationError("Provide at least one of description or info.")

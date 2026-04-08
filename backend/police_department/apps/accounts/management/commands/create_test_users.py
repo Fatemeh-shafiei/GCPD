@@ -75,7 +75,8 @@ class Command(BaseCommand):
         test_usernames = [
             'admin_user', 'chief_user', 'captain_user', 'sergeant_user',
             'detective_user', 'officer_user', 'patrol_user', 'cadet_user',
-            'citizen_user', 'judge_user', 'coroner_user', 'suspect_user'
+            'citizen_user', 'judge_user', 'coroner_user', 'suspect_user',
+            'intense_pursuit_user',
         ]
 
         test_users_qs = User.objects.filter(username__in=test_usernames)
@@ -331,6 +332,16 @@ class Command(BaseCommand):
                 'national_id': '0000000012',
                 'role': 'Suspect',
             },
+            {
+                'username': 'intense_pursuit_user',
+                'email': 'intense@pursuit.test',
+                'password': 'intense123',
+                'first_name': 'Nina',
+                'last_name': 'Pursuit',
+                'phone': '09120000013',
+                'national_id': '0000000013',
+                'role': 'Citizen',
+            },
         ]
 
         for user_data in test_users:
@@ -424,9 +435,9 @@ class Command(BaseCommand):
 
         suspect_intense = Suspect.objects.create(
             case=arrest_case,
-            user=users["citizen"],
+            user=users["intense_pursuit"],
             crime_level=4,
-            notes="Second suspect seeded directly for intense-wanted list testing.",
+            notes="Dedicated intense-pursuit suspect seeded for rewards and pursuit-list testing.",
         )
         suspect_intense.transition_to(Suspect.Status.UNDER_SERGEANT_REVIEW)
         suspect_intense.transition_to(Suspect.Status.WANTED)
@@ -488,6 +499,13 @@ class Command(BaseCommand):
             f"with {interrogation_count} interrogation record(s) and "
             f"reward report #{detective_queue_report.id} pending detective review"
         )
+        self.stdout.write(
+            self.style.SUCCESS(
+                "✓ Intensive pursuit seeded user "
+                f"{users['intense_pursuit'].username} -> suspect #{suspect_intense.id} "
+                f"(case #{arrest_case.id})"
+            )
+        )
 
     def _get_sample_users(self):
         return {
@@ -498,6 +516,7 @@ class Command(BaseCommand):
             "officer": User.objects.get(username="officer_user"),
             "patrol": User.objects.get(username="patrol_user"),
             "citizen": User.objects.get(username="citizen_user"),
+            "intense_pursuit": User.objects.get(username="intense_pursuit_user"),
             "judge": User.objects.get(username="judge_user"),
             "coroner": User.objects.get(username="coroner_user"),
             "suspect": User.objects.get(username="suspect_user"),
@@ -654,6 +673,7 @@ class Command(BaseCommand):
             ('patrol_user', 'patrol123', 'Patrol Officer'),
             ('cadet_user', 'cadet123', 'Cadet'),
             ('citizen_user', 'citizen123', 'Citizen'),
+            ('intense_pursuit_user', 'intense123', 'Intense Pursuit Seed User'),
             ('judge_user', 'judge123', 'Judge'),
             ('coroner_user', 'coroner123', 'Coroner'),
             # ('suspect_user', 'suspect123', 'Suspect'),

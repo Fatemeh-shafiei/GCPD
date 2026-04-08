@@ -1,4 +1,7 @@
 from rest_framework import serializers
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+from apps.cases.models import BaseCase, Suspect
 
 from .models import Report, Reward
 
@@ -144,6 +147,28 @@ class RewardReportCreateSerializer(serializers.ModelSerializer):
         if not description and not info:
             raise serializers.ValidationError("Provide at least one of description or info.")
 
+        suspect = None
+        case = None
+
+        if suspect_id is not None:
+            suspect = Suspect.objects.select_related("case").filter(pk=suspect_id).first()
+            if not suspect:
+                raise serializers.ValidationError(
+                    {"suspect_id": "No suspect found for the provided suspect ID."}
+                )
+
+        if case_id is not None:
+            case = BaseCase.objects.filter(pk=case_id).first()
+            if not case:
+                raise serializers.ValidationError(
+                    {"case_id": "No case found for the provided case ID."}
+                )
+
+        if suspect and case and suspect.case_id != case.id:
+            raise serializers.ValidationError(
+                {"case_id": "Case must match the selected suspect's case."}
+            )
+
         return attrs
 
     def create(self, validated_data):
@@ -156,7 +181,13 @@ class RewardReportCreateSerializer(serializers.ModelSerializer):
             case_id=case_id,
             **validated_data,
         )
-        report.full_clean()
+        try:
+            report.full_clean()
+        except DjangoValidationError as exc:
+            detail = getattr(exc, "message_dict", None) or getattr(
+                exc, "messages", None
+            ) or str(exc)
+            raise serializers.ValidationError(detail)
         report.save()
         return report
 

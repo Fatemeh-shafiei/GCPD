@@ -88,6 +88,7 @@ export default function RewardsPage() {
   const [reports, setReports] = useState<RewardReportRecord[]>([]);
   const [issuedRewards, setIssuedRewards] = useState<IssuedRewardRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [validationResult, setValidationResult] =
     useState<RewardValidationResponse | null>(null);
 
@@ -194,6 +195,8 @@ export default function RewardsPage() {
   };
 
   const onCreateReport = async (values: CreateReportFormValues) => {
+    setCreateError(null);
+
     const parsedCaseId = values.case_id ? Number(values.case_id) : undefined;
     const parsedSuspectId = values.suspect_id
       ? Number(values.suspect_id)
@@ -204,7 +207,9 @@ export default function RewardsPage() {
       (values.case_id && (!parsedCaseId || Number.isNaN(parsedCaseId))) ||
       (values.suspect_id && (!parsedSuspectId || Number.isNaN(parsedSuspectId)))
     ) {
-      message.error("Case ID and Suspect ID must be valid numbers.");
+      const msg = "Case ID and Suspect ID must be valid numbers.";
+      setCreateError(msg);
+      message.error(msg);
       return;
     }
 
@@ -222,17 +227,23 @@ export default function RewardsPage() {
         const value = entry.value?.trim();
 
         if (!key) {
-          message.error("Each additional detail needs a label.");
+          const msg = "Each additional detail needs a label.";
+          setCreateError(msg);
+          message.error(msg);
           return;
         }
 
         if (!value) {
-          message.error(`Please provide a value for "${key}".`);
+          const msg = `Please provide a value for "${key}".`;
+          setCreateError(msg);
+          message.error(msg);
           return;
         }
 
         if (key in infoObject) {
-          message.error(`"${key}" is duplicated. Use each label only once.`);
+          const msg = `"${key}" is duplicated. Use each label only once.`;
+          setCreateError(msg);
+          message.error(msg);
           return;
         }
 
@@ -243,14 +254,17 @@ export default function RewardsPage() {
     }
 
     if (!parsedCaseId && !parsedSuspectId) {
-      message.error("Please provide at least a Case ID or a Suspect ID.");
+      const msg = "Please provide at least a Case ID or a Suspect ID.";
+      setCreateError(msg);
+      message.error(msg);
       return;
     }
 
     if (!trimmedDescription && !info) {
-      message.error(
-        "Please provide a description or add at least one additional detail.",
-      );
+      const msg =
+        "Please provide a description or add at least one additional detail.";
+      setCreateError(msg);
+      message.error(msg);
       return;
     }
 
@@ -263,10 +277,12 @@ export default function RewardsPage() {
         info,
       });
       message.success("Reward report submitted.");
+      setCreateError(null);
       createForm.resetFields();
       await loadReports();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to submit report.";
+      setCreateError(msg);
       message.error(msg);
     } finally {
       setSubmittingReport(false);
@@ -542,6 +558,15 @@ export default function RewardsPage() {
         </Card>
 
         <Card type="inner" title="Submit Reward Report">
+          {createError && (
+            <Alert
+              type="error"
+              showIcon
+              message="Unable to submit reward report"
+              description={createError}
+              style={{ marginBottom: 12 }}
+            />
+          )}
           <Form<CreateReportFormValues>
             form={createForm}
             layout="vertical"
