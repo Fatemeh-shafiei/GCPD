@@ -4,6 +4,7 @@ import {
   BookOutlined,
   CheckCircleOutlined,
   CrownOutlined,
+  DashboardOutlined,
   EyeOutlined,
   FileTextOutlined,
   IdcardOutlined,
@@ -154,6 +155,15 @@ export default function HomePage() {
               }
             >
               File a Complaint
+            </Button>
+            <Button
+              size="large"
+              icon={<DashboardOutlined />}
+              onClick={() =>
+                navigate(isAuthenticated ? "/dashboard" : "/login")
+              }
+            >
+              Dashboard
             </Button>
             <Button
               size="large"
