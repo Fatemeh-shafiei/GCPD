@@ -4,6 +4,7 @@ from .views import (
     ComplaintDetailView,
     AssignedComplaintListView,
     AssignedComplaintDetailView,
+    AllComplaintListView,
     ComplaintCadetReviewView,
     ComplaintOfficerReviewView,
     ComplaintResubmissionView,
@@ -21,6 +22,9 @@ urlpatterns = [
 
     # Assigned complaint detail (for both cadet and officer)
     path("assigned/<int:pk>/", AssignedComplaintDetailView.as_view(), name="assigned-complaint-detail"),
+
+    # All complaints list for staff/admin or roles with complaint view access
+    path("all/", AllComplaintListView.as_view(), name="all-complaint-list"),
 
     # Cadet review (approve/return)
     path("<int:pk>/reviews/cadet/", ComplaintCadetReviewView.as_view(), name="complaint-cadet-review"),

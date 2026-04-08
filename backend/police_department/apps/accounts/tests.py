@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 from django.db import models
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from rest_framework import status
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
@@ -464,6 +464,7 @@ class UserRoleManagementTests(TestCase):
         self.client = APIClient()
         self.citizen_group = Group.objects.create(name="Citizen")
         self.captain_group = Group.objects.create(name="Captain")
+        self.viewer_group = Group.objects.create(name="Viewer")
 
         self.citizen_role = Role.objects.create(
             name="Citizen",
@@ -476,6 +477,21 @@ class UserRoleManagementTests(TestCase):
             is_active=True,
             is_exclusive=True,
         )
+        self.viewer_role = Role.objects.create(
+            name="Viewer",
+            group=self.viewer_group,
+            is_active=True,
+        )
+
+        self.view_user_permission = Permission.objects.get(
+            content_type__app_label="accounts",
+            codename="view_user",
+        )
+        self.assign_role_permission = Permission.objects.get(
+            content_type__app_label="accounts",
+            codename="assign_role",
+        )
+        self.viewer_group.permissions.add(self.view_user_permission)
 
         self.admin = User.objects.create_user(
             username="admin",
@@ -514,14 +530,45 @@ class UserRoleManagementTests(TestCase):
         )
         self.existing_captain.groups.set([self.captain_group])
 
+        self.viewer = User.objects.create_user(
+            username="viewer",
+            email="viewer@example.com",
+            password="SecurePass123!",
+            phone="09125550225",
+            national_id="9000000025",
+            first_name="Vera",
+            last_name="Viewer",
+            main_role=self.viewer_role,
+        )
+        self.viewer.groups.set([self.viewer_group])
+
     def test_staff_admin_can_list_users_for_role_management(self):
         response = self.client.get(reverse("user-role-management-list"))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 3)
+        self.assertEqual(len(response.data), 4)
         target_row = next(row for row in response.data if row["id"] == self.target_user.id)
         self.assertEqual(target_row["full_name"], "Target User")
         self.assertEqual(target_row["role_name"], "Citizen")
+
+    def test_role_with_view_user_permission_can_list_users(self):
+        self.client.force_authenticate(self.viewer)
+
+        response = self.client.get(reverse("user-role-management-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 4)
+
+    def test_role_without_assign_role_permission_cannot_update_user_role(self):
+        self.client.force_authenticate(self.viewer)
+
+        response = self.client.patch(
+            reverse("user-role-management-update", args=[self.target_user.id]),
+            {"main_role": self.viewer_role.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_staff_admin_can_update_user_role_and_sync_group(self):
         self.existing_captain.main_role = self.citizen_role
@@ -560,3 +607,60 @@ class UserRoleManagementTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         captain_row = next(row for row in response.data if row["id"] == self.captain_role.id)
         self.assertIs(captain_row["is_exclusive"], True)
+
+
+class ProfilePermissionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.viewer_group = Group.objects.create(name="Viewer")
+        self.viewer_role = Role.objects.create(
+            name="Viewer",
+            group=self.viewer_group,
+            is_active=True,
+        )
+        self.view_user_permission = Permission.objects.get(
+            content_type__app_label="accounts",
+            codename="view_user",
+        )
+        self.assign_role_permission = Permission.objects.get(
+            content_type__app_label="accounts",
+            codename="assign_role",
+        )
+        self.viewer_group.permissions.add(
+            self.view_user_permission,
+            self.assign_role_permission,
+        )
+        self.user = User.objects.create_user(
+            username="profile_viewer",
+            email="profile_viewer@example.com",
+            password="SecurePass123!",
+            phone="09125550226",
+            national_id="9000000026",
+            main_role=self.viewer_role,
+        )
+        self.user.groups.set([self.viewer_group])
+
+    def test_profile_includes_effective_permissions(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.get(reverse("user-profile"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["main_role"], "Viewer")
+        self.assertEqual(
+            response.data["permissions"],
+            ["accounts.assign_role", "accounts.view_user"],
+        )
+
+    def test_login_response_includes_effective_permissions(self):
+        response = self.client.post(
+            reverse("user-login"),
+            {"identifier": "profile_viewer", "password": "SecurePass123!"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["user"]["permissions"],
+            ["accounts.assign_role", "accounts.view_user"],
+        )

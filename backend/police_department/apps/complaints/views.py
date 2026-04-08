@@ -13,7 +13,7 @@ from .serializers import (
     ComplaintOfficerReviewSerializer,
     ComplaintResubmissionSerializer,
 )
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasStaffOrPerm
 
 User = get_user_model()
 
@@ -100,7 +100,7 @@ class ComplaintCreateListView(CreateAPIView, ListAPIView):
         # Return complaints where user is either submitter or a complainant
         return Complaint.objects.filter(
             Q(submitter=user) | Q(complainants=user)
-        ).distinct().order_by('-created_at')
+        ).distinct().order_by('-created_at') 
 
     def perform_create(self, serializer):
         # Serializer creates complaint and assigns cadet/officer (excluding submitter and complainants)
@@ -208,6 +208,27 @@ class AssignedComplaintDetailView(RetrieveAPIView):
         return Complaint.objects.filter(
             Q(assigned_cadet=user) | Q(assigned_officer=user)
         )
+
+
+@extend_schema(
+    tags=["complaints"],
+    summary="List all complaints",
+    description="List all complaints in the system for staff/admin users or roles with complaint view access.",
+    responses={
+        200: ComplaintSerializer(many=True),
+        401: {"type": "object", "properties": {"detail": {"type": "string"}}},
+        403: {"type": "object", "properties": {"detail": {"type": "string"}}},
+    },
+)
+class AllComplaintListView(ListAPIView):
+    serializer_class = ComplaintSerializer
+    permission_classes = [
+        permissions.IsAuthenticated,
+        HasStaffOrPerm("complaints.view_complaint"),
+    ]
+
+    def get_queryset(self):
+        return Complaint.objects.all().order_by("-created_at")
 
 @extend_schema(
     tags=["complaints"],
