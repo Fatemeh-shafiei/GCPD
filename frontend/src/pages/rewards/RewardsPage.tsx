@@ -10,6 +10,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Select,
   Space,
   Table,
   Tag,
@@ -20,6 +21,7 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import {
   createRewardReport,
+  getIntenseWantedSuspects,
   getMyRewards,
   getRewardReport,
   getRewardReports,
@@ -28,6 +30,7 @@ import {
   type IssuedRewardRecord,
   type RewardReportRecord,
   type RewardValidationResponse,
+  type SuspectSummary,
 } from "../../lib/api";
 import { useAuth } from "../../store/authStore";
 
@@ -36,7 +39,7 @@ const { useBreakpoint } = Grid;
 
 interface CreateReportFormValues {
   case_id?: string;
-  suspect_id?: string;
+  suspect_id?: number | string;
   description?: string;
   info_entries?: Array<{
     key?: string;
@@ -87,6 +90,9 @@ export default function RewardsPage() {
 
   const [reports, setReports] = useState<RewardReportRecord[]>([]);
   const [issuedRewards, setIssuedRewards] = useState<IssuedRewardRecord[]>([]);
+  const [intenseWantedSuspects, setIntenseWantedSuspects] = useState<
+    SuspectSummary[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [validationResult, setValidationResult] =
@@ -130,6 +136,26 @@ export default function RewardsPage() {
 
   useEffect(() => {
     void loadReports();
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadIntenseWantedSuspects = async () => {
+      try {
+        const suspects = await getIntenseWantedSuspects();
+        if (!isMounted) return;
+        setIntenseWantedSuspects(suspects);
+      } catch {
+        if (!isMounted) return;
+        setIntenseWantedSuspects([]);
+      }
+    };
+
+    void loadIntenseWantedSuspects();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const openDetails = async (reportId: number) => {
@@ -586,12 +612,28 @@ export default function RewardsPage() {
               </Form.Item>
               <Form.Item
                 name="suspect_id"
-                label="Suspect ID (optional)"
+                label="Suspect (optional)"
                 style={{ flex: 1, width: screens.md ? "50%" : "100%" }}
               >
-                <Input inputMode="numeric" placeholder="e.g. 17" />
+                <Select
+                  showSearch
+                  allowClear
+                  placeholder="Search intense pursuit suspects"
+                  optionFilterProp="label"
+                  options={intenseWantedSuspects.map((suspect) => ({
+                    value: suspect.id,
+                    label:
+                      `${suspect.full_name} · ID ${suspect.id} · ` +
+                      `${formatRewardAmount(suspect.reward_amount)} Rials`,
+                  }))}
+                />
               </Form.Item>
             </Space>
+            <Text type="secondary" style={{ marginBottom: 12, display: "block" }}>
+              Search the intensive-pursuit list here to use the correct suspect
+              ID automatically. The `#` column on the pursuit page is only the
+              ranking, not the actual suspect ID.
+            </Text>
 
             <Form.Item name="description" label="Description (optional)">
               <Input.TextArea

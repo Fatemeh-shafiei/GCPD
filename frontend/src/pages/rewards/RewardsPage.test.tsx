@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import RewardsPage from "./RewardsPage";
 
 const mockCreateRewardReport = vi.fn();
+const mockGetIntenseWantedSuspects = vi.fn();
 const mockGetMyRewards = vi.fn();
 const mockGetRewardReport = vi.fn();
 const mockGetRewardReports = vi.fn();
@@ -17,6 +18,8 @@ vi.mock("../../store/authStore", () => ({
 
 vi.mock("../../lib/api", () => ({
   createRewardReport: (...args: unknown[]) => mockCreateRewardReport(...args),
+  getIntenseWantedSuspects: (...args: unknown[]) =>
+    mockGetIntenseWantedSuspects(...args),
   getMyRewards: (...args: unknown[]) => mockGetMyRewards(...args),
   getRewardReport: (...args: unknown[]) => mockGetRewardReport(...args),
   getRewardReports: (...args: unknown[]) => mockGetRewardReports(...args),
@@ -34,6 +37,21 @@ describe("RewardsPage", () => {
         main_role: "Citizen",
       },
     });
+    mockGetIntenseWantedSuspects.mockResolvedValue([
+      {
+        id: 5,
+        full_name: "Nina Pursuit",
+        crime_level: "Level 4 (Severe crime)",
+        days_under_pursuit: 45,
+        wanted_score: 180,
+        reward_amount: 3600000000,
+        status: "intense_wanted",
+        crime_level_raw: 4,
+        photo: null,
+        national_id: "0000000013",
+        role_name: "Citizen",
+      },
+    ]);
     mockGetRewardReports.mockResolvedValue([
       {
         id: 11,
@@ -84,6 +102,8 @@ describe("RewardsPage", () => {
     await screen.findByText("Submit Reward Report");
 
     await user.type(screen.getByLabelText("Case ID (optional)"), "12");
+    await user.click(screen.getByLabelText("Suspect (optional)"));
+    await user.click(screen.getByText(/Nina Pursuit/));
     await user.type(screen.getByLabelText("Description (optional)"), "Observed movement near the port.");
     await user.click(screen.getByRole("button", { name: /add detail/i }));
     await user.type(screen.getByLabelText("Label"), "Source");
@@ -93,7 +113,7 @@ describe("RewardsPage", () => {
     await waitFor(() => {
       expect(mockCreateRewardReport).toHaveBeenCalledWith({
         case_id: 12,
-        suspect_id: undefined,
+        suspect_id: 5,
         description: "Observed movement near the port.",
         info: {
           Source: "Anonymous caller",
@@ -148,7 +168,8 @@ describe("RewardsPage", () => {
     render(<RewardsPage />);
 
     await screen.findByText("Submit Reward Report");
-    await user.type(screen.getByLabelText("Suspect ID (optional)"), "999999");
+    await user.click(screen.getByLabelText("Suspect (optional)"));
+    await user.click(screen.getByText(/Nina Pursuit/));
     await user.type(
       screen.getByLabelText("Description (optional)"),
       "Observed movement near the port.",
