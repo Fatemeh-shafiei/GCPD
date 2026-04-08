@@ -32,6 +32,7 @@ import {
   isCoroner,
   isJudge,
 } from "../types/roles";
+import { hasPermission } from "../lib/permissions";
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -71,8 +72,9 @@ const baseMenuItems = [
 ];
 
 // Dynamic menu items based on user role
-const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
+const getRoleBasedMenuItems = (user: any) => {
   const items = [...baseMenuItems];
+  const userRole = user?.main_role;
 
   // Add evidence menu for users who can review evidence
   // Note: This would typically link to a cases list, but for now we'll add it conditionally
@@ -106,12 +108,14 @@ const getRoleBasedMenuItems = (userRole: any, isStaff: boolean) => {
     });
   }
 
-  if (isStaff) {
+  if (hasPermission(user, "accounts.view_user")) {
     items.push({
       key: "/dashboard/admin/users",
       icon: <UserOutlined />,
       label: "Admin: Users",
     });
+  }
+  if (hasPermission(user, "accounts.manage_role")) {
     items.push({
       key: "/dashboard/admin/roles",
       icon: <SettingOutlined />,
@@ -130,10 +134,7 @@ export default function DashboardLayout() {
   const location = useLocation();
   const screens = useBreakpoint();
 
-  const currentMenuItems = getRoleBasedMenuItems(
-    user?.main_role,
-    Boolean(user?.is_staff),
-  );
+  const currentMenuItems = getRoleBasedMenuItems(user);
   const selectedMenuKey = useMemo(() => {
     const matched = currentMenuItems.find((item) => {
       if (location.pathname === item.key) return true;

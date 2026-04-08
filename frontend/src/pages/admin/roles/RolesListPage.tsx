@@ -4,25 +4,31 @@ import { Table, Button, Tag, Space, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { getRoles, deleteRole, type Role } from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
+import { hasPermission } from "../../../lib/permissions";
 
 const { Title, Paragraph } = Typography;
 
 export default function RolesListPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const canManageRoles = hasPermission(user, "accounts.manage_role");
 
   const [loading, setLoading] = useState(true);
   const [roles, setRoles] = useState<Role[]>([]);
 
   useEffect(() => {
-    if (!user?.is_staff) {
-      // Let backend enforce permissions too, but avoid showing UI to non-admins
+    if (!canManageRoles) {
       navigate("/dashboard", { replace: true });
       return;
     }
-  }, [user, navigate]);
+  }, [canManageRoles, navigate]);
 
   useEffect(() => {
+    if (!canManageRoles) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     const load = async () => {
@@ -44,7 +50,7 @@ export default function RolesListPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [canManageRoles]);
 
   const handleDelete = async (role: Role) => {
     // Basic safety: avoid deleting core roles from UI
@@ -167,4 +173,3 @@ export default function RolesListPage() {
     </div>
   );
 }
-

@@ -36,10 +36,18 @@ import RolesListPage from "./pages/admin/roles/RolesListPage";
 import RoleDetailPage from "./pages/admin/roles/RoleDetailPage";
 import RoleFormPage from "./pages/admin/roles/RoleFormPage";
 import UserRoleManagementPage from "./pages/admin/users/UserRoleManagementPage";
+import { hasAnyPermission, hasPermission } from "./lib/permissions";
 
 function App() {
   const { isAuthenticated, setAuth, accessToken, refreshToken, logout, user } =
     useAuth();
+  const canViewUsers = hasPermission(user, "accounts.view_user");
+  const canManageRoles = hasPermission(user, "accounts.manage_role");
+  const canAccessAdmin = hasAnyPermission(user, [
+    "accounts.view_user",
+    "accounts.assign_role",
+    "accounts.manage_role",
+  ]);
 
   useEffect(() => {
     const bootstrapAuth = async () => {
@@ -129,29 +137,35 @@ function App() {
                   element={<DetectiveBoardPage />}
                 />
                 <Route path="cases/:caseId" element={<CaseDetailPage />} />
-                {user?.is_staff && (
+                {canAccessAdmin && (
                   <>
                     <Route path="admin" element={<AdminIndexPage />} />
-                    <Route
-                      path="admin/users"
-                      element={<UserRoleManagementPage />}
-                    />
-                    <Route
-                      path="admin/roles"
-                      element={<RolesListPage />}
-                    />
-                    <Route
-                      path="admin/roles/create"
-                      element={<RoleFormPage />}
-                    />
-                    <Route
-                      path="admin/roles/:id"
-                      element={<RoleDetailPage />}
-                    />
-                    <Route
-                      path="admin/roles/:id/edit"
-                      element={<RoleFormPage />}
-                    />
+                    {canViewUsers && (
+                      <Route
+                        path="admin/users"
+                        element={<UserRoleManagementPage />}
+                      />
+                    )}
+                    {canManageRoles && (
+                      <>
+                        <Route
+                          path="admin/roles"
+                          element={<RolesListPage />}
+                        />
+                        <Route
+                          path="admin/roles/create"
+                          element={<RoleFormPage />}
+                        />
+                        <Route
+                          path="admin/roles/:id"
+                          element={<RoleDetailPage />}
+                        />
+                        <Route
+                          path="admin/roles/:id/edit"
+                          element={<RoleFormPage />}
+                        />
+                      </>
+                    )}
                   </>
                 )}
               </Route>

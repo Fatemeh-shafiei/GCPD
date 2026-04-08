@@ -20,6 +20,7 @@ import {
   type RoleMinimal,
 } from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
+import { hasPermission } from "../../../lib/permissions";
 
 const { Title, Paragraph, Text } = Typography;
 const { Search } = Input;
@@ -27,6 +28,8 @@ const { Search } = Input;
 export default function UserRoleManagementPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const canViewUsers = hasPermission(user, "accounts.view_user");
+  const canAssignRoles = hasPermission(user, "accounts.assign_role");
 
   const [loading, setLoading] = useState(true);
   const [savingUserId, setSavingUserId] = useState<number | null>(null);
@@ -38,13 +41,18 @@ export default function UserRoleManagementPage() {
   );
 
   useEffect(() => {
-    if (!user?.is_staff) {
+    if (!canViewUsers) {
       navigate("/dashboard", { replace: true });
       return;
     }
-  }, [navigate, user]);
+  }, [canViewUsers, navigate]);
 
   useEffect(() => {
+    if (!canViewUsers) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     const load = async () => {
@@ -74,7 +82,7 @@ export default function UserRoleManagementPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [canViewUsers]);
 
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -111,6 +119,11 @@ export default function UserRoleManagementPage() {
   };
 
   const handleSaveRole = async (record: AdminUserRoleRecord) => {
+    if (!canAssignRoles) {
+      message.error("You do not have permission to change roles.");
+      return;
+    }
+
     const nextRoleId = pendingRoles[record.id] ?? null;
     if (nextRoleId === record.main_role) {
       message.info("No role change to save for this user.");
@@ -166,6 +179,10 @@ export default function UserRoleManagementPage() {
       title: "Change Role",
       key: "change-role",
       render: (_value, record) => {
+        if (!canAssignRoles) {
+          return <Text type="secondary">Read only</Text>;
+        }
+
         const options = roles.map((role) => {
           const assignedUser = exclusiveRoleAssignments.get(role.id);
           const isTakenByAnotherUser =
@@ -209,12 +226,15 @@ export default function UserRoleManagementPage() {
           type="primary"
           size="small"
           loading={savingUserId === record.id}
-          disabled={(pendingRoles[record.id] ?? null) === record.main_role}
+          disabled={
+            !canAssignRoles ||
+            (pendingRoles[record.id] ?? null) === record.main_role
+          }
           onClick={() => {
             void handleSaveRole(record);
           }}
         >
-          Save Role
+          {canAssignRoles ? "Save Role" : "Read Only"}
         </Button>
       ),
     },
@@ -230,8 +250,9 @@ export default function UserRoleManagementPage() {
             User Role Management
           </Title>
           <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            Review system users and update their assigned role. Exclusive roles
-            such as Captain and Chief can only belong to one user at a time.
+            {canAssignRoles
+              ? "Review system users and update their assigned role. Exclusive roles such as Captain and Chief can only belong to one user at a time."
+              : "Review system users and their assigned roles. Your current access is read only."}
           </Paragraph>
         </div>
       </Space>

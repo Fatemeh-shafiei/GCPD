@@ -11,6 +11,7 @@ export interface User {
   first_name: string;
   last_name: string;
   main_role: UserRole;
+  permissions: string[];
   is_active: boolean;
   is_staff: boolean;
   created_at: string;

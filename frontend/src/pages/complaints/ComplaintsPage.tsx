@@ -23,7 +23,11 @@ import {
   EyeOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { getUserComplaints, getAssignedComplaints } from "../../lib/api";
+import {
+  getUserComplaints,
+  getAssignedComplaints,
+  getAllComplaints,
+} from "../../lib/api";
 import { useAuth } from "../../store/authStore";
 import {
   ComplaintStatusLabels,
@@ -33,6 +37,7 @@ import {
   type ComplaintStatusType,
 } from "../../types/roles";
 import type { Complaint } from "../../lib/api";
+import { hasPermission } from "../../lib/permissions";
 
 const { Title } = Typography;
 const { useBreakpoint } = Grid;
@@ -40,7 +45,7 @@ const { useBreakpoint } = Grid;
 interface ComplaintTableProps {
   complaints: Complaint[];
   loading: boolean;
-  userType: "user" | "cadet" | "officer";
+  userType: "user" | "cadet" | "officer" | "admin";
   onViewDetail: (id: number) => void;
   isMobile: boolean;
 }
@@ -75,6 +80,26 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
       width: 150,
       responsive: ["md"],
     },
+    ...(userType === "admin"
+      ? [
+          {
+            title: "Submitter",
+            dataIndex: "submitter",
+            key: "submitter",
+            width: 140,
+            render: (submitter: string) => submitter || "-",
+            responsive: ["md"] as ("md")[],
+          },
+          {
+            title: "Complainants",
+            dataIndex: "complainants",
+            key: "complainants",
+            width: 220,
+            render: (complainants: string[]) =>
+              complainants.length > 0 ? complainants.join(", ") : "-",
+          },
+        ]
+      : []),
     {
       title: "Occurred At",
       dataIndex: "occurred_at",
@@ -143,7 +168,9 @@ const ComplaintTableComponent: React.FC<ComplaintTableProps> = ({
         description={
           userType === "user"
             ? "No complaints filed yet"
-            : "No complaints assigned to you"
+            : userType === "admin"
+              ? "No complaints or complainants available"
+              : "No complaints assigned to you"
         }
       />
     );
@@ -176,12 +203,14 @@ export default function ComplaintsPage() {
   const [error, setError] = useState<string | null>(null);
   const [userComplaints, setUserComplaints] = useState<Complaint[]>([]);
   const [assignedComplaints, setAssignedComplaints] = useState<Complaint[]>([]);
+  const [allComplaints, setAllComplaints] = useState<Complaint[]>([]);
   const [activeTab, setActiveTab] = useState<string>("filed");
 
   const userRole = user!.main_role;
   const isCadetUser = isCadet(userRole);
   const isOfficerUser = isReviewingOfficer(userRole) && !isCadetUser;
   const isCivilian = !isReviewingOfficer(userRole);
+  const canViewAllComplaints = hasPermission(user, "complaints.view_complaint");
 
   useEffect(() => {
     loadComplaints();
@@ -200,6 +229,11 @@ export default function ComplaintsPage() {
       if (isCadetUser || isOfficerUser) {
         const assigned = await getAssignedComplaints();
         setAssignedComplaints(assigned);
+      }
+
+      if (canViewAllComplaints) {
+        const all = await getAllComplaints();
+        setAllComplaints(all);
       }
     } catch (err: any) {
       setError(err.message || "Failed to load complaints");
@@ -288,6 +322,28 @@ export default function ComplaintsPage() {
     });
   }
 
+  if (canViewAllComplaints) {
+    tabs.push({
+      key: "all-complaints",
+      label: (
+        <Space>
+          <EyeOutlined />
+          All Complainants
+          <Badge count={allComplaints.length} showZero={false} />
+        </Space>
+      ),
+      children: (
+        <ComplaintTableComponent
+          complaints={allComplaints}
+          loading={loading}
+          userType="admin"
+          onViewDetail={handleViewDetail}
+          isMobile={!screens.md}
+        />
+      ),
+    });
+  }
+
   return (
     <Card
       title={
@@ -328,7 +384,9 @@ export default function ComplaintsPage() {
 
       {tabs.length > 0 ? (
         <Tabs
-          activeKey={activeTab}
+          activeKey={
+            tabs.some((tab) => tab.key === activeTab) ? activeTab : tabs[0].key
+          }
           onChange={setActiveTab}
           items={tabs}
           destroyOnHidden
