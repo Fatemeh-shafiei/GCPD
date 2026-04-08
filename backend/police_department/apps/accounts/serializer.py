@@ -11,12 +11,13 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=True)
     main_role = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "username", "email", "phone", "national_id",
-            "first_name", "last_name", "main_role",
+            "first_name", "last_name", "main_role", "permissions",
             "password", "is_active", "is_staff",
             "created_at", "updated_at",
         ]
@@ -31,6 +32,9 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_main_role(self, obj):
         return obj.main_role.name if obj.main_role else None
+
+    def get_permissions(self, obj):
+        return sorted(obj.get_all_permissions())
 
     @transaction.atomic
     def create(self, validated_data):

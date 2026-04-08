@@ -186,7 +186,7 @@ class SolvedCasesCountView(APIView):
 class UserRoleManagementListView(generics.ListAPIView):
     queryset = User.objects.select_related("main_role").all().order_by("username")
     serializer_class = AdminUserRoleSerializer
-    permission_classes = [IsAuthenticated, HasStaffOrPerm("accounts.assign_role")]
+    permission_classes = [IsAuthenticated, HasStaffOrPerm("accounts.view_user")]
 
 
 @extend_schema(

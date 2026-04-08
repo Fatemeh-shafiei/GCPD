@@ -19,6 +19,7 @@ import {
   type PermissionOption,
 } from "../../../lib/api";
 import { useAuth } from "../../../store/authStore";
+import { hasPermission } from "../../../lib/permissions";
 
 const { Title, Text } = Typography;
 
@@ -36,19 +37,24 @@ export default function RoleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const canManageRoles = hasPermission(user, "accounts.manage_role");
 
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<RoleWithPermissions | null>(null);
 
   useEffect(() => {
-    if (!user?.is_staff) {
+    if (!canManageRoles) {
       navigate("/dashboard", { replace: true });
       return;
     }
-  }, [user, navigate]);
+  }, [canManageRoles, navigate]);
 
   useEffect(() => {
     if (!id) return;
+    if (!canManageRoles) {
+      setLoading(false);
+      return;
+    }
     let isMounted = true;
 
     const load = async () => {
@@ -68,7 +74,7 @@ export default function RoleDetailPage() {
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [canManageRoles, id]);
 
   if (loading) {
     return (

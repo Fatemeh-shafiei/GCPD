@@ -37,6 +37,9 @@ class ComplaintCreationTests(TestCase):
         self.review_perm = Permission.objects.get(
             content_type=complaint_ct, codename="review_complaint"
         )
+        self.view_perm = Permission.objects.get(
+            content_type=complaint_ct, codename="view_complaint"
+        )
         self.edit_perm = Permission.objects.get(
             content_type=complaint_ct, codename="edit_complaint"
         )
@@ -115,6 +118,45 @@ class ComplaintCreationTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_user_with_view_permission_can_list_all_complaints_and_complainants(self):
+        viewer_group = Group.objects.create(name="complaint_viewers")
+
+        from apps.accounts.models import Role
+        viewer_role = Role.objects.create(name="complaint_viewer", group=viewer_group)
+        viewer_group.permissions.add(self.view_perm)
+
+        viewer = User.objects.create_user(
+            username="complaint_viewer",
+            password="testpass",
+            email="complaint_viewer@example.com",
+            phone="09123337777",
+            national_id="4444444444",
+        )
+        viewer.groups.add(viewer_group)
+        viewer.main_role = viewer_role
+        viewer.save()
+
+        complaint = Complaint.objects.create(
+            submitter=self.complainant,
+            text="Admin visible complaint.",
+            location="Central District",
+            occurred_at=timezone.now(),
+            assigned_cadet=self.cadet,
+            assigned_officer=self.officer,
+        )
+        complaint.complainants.set([self.complainant, self.cadet])
+
+        self.client.force_authenticate(user=viewer)
+        response = self.client.get(reverse("all-complaint-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["submitter"], "complainant_test")
+        self.assertEqual(
+            response.data[0]["complainants"],
+            ["complainant_test", "cadet_test"],
+        )
 
 
 class ComplaintStatusDisplayTests(TestCase):
